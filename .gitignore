@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+
+# Ambiente
+.env
+
+# Dados sensíveis do projeto
+uploads/
+*.db
+
+# Sistema
+.DS_Store
+Thumbs.db
