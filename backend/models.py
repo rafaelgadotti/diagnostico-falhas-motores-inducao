@@ -1,0 +1,158 @@
+from datetime import datetime
+from sqlalchemy import String, Text, Boolean, Float, DateTime, ForeignKey, Enum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from database import Base
+
+import enum
+
+
+class PerfilUsuario(str, enum.Enum):
+    tecnico = "tecnico"
+    analista = "analista"
+    admin = "admin"
+
+
+class StatusOcorrencia(str, enum.Enum):
+    aberta = "aberta"
+    em_analise = "em_analise"
+    aguardando_info = "aguardando_info"
+    concluida = "concluida"
+
+
+class TipoEvidencia(str, enum.Enum):
+    foto = "foto"
+    video = "video"
+    audio = "audio"
+    documento = "documento"
+
+
+class CategoriaFalha(str, enum.Enum):
+    eletrica = "eletrica"
+    mecanica = "mecanica"
+
+
+class Desfecho(str, enum.Enum):
+    devolucao = "devolucao"
+    reembolso = "reembolso"
+    conserto_interno = "conserto_interno"
+    encaminhado_fabricante = "encaminhado_fabricante"
+    outro = "outro"
+
+
+class Usuario(Base):
+    __tablename__ = "usuarios"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(120), unique=True)
+    senha_hash: Mapped[str] = mapped_column(String(255))
+    perfil: Mapped[PerfilUsuario] = mapped_column(Enum(PerfilUsuario))
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Motor(Base):
+    __tablename__ = "motores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    numero_serie: Mapped[str] = mapped_column(String(80), unique=True)
+    modelo: Mapped[str] = mapped_column(String(120))
+    fabricante: Mapped[str] = mapped_column(String(120))
+    potencia_cv: Mapped[float] = mapped_column(Float)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Ocorrencia(Base):
+    __tablename__ = "ocorrencias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    motor_id: Mapped[int] = mapped_column(ForeignKey("motores.id"))
+    tecnico_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    cliente_nome: Mapped[str] = mapped_column(String(150))
+    status: Mapped[StatusOcorrencia] = mapped_column(
+        Enum(StatusOcorrencia), default=StatusOcorrencia.aberta
+    )
+    relato_tecnico: Mapped[str] = mapped_column(Text)
+    data_abertura: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    data_conclusao: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    motor: Mapped["Motor"] = relationship()
+    tecnico: Mapped["Usuario"] = relationship()
+
+
+class Evidencia(Base):
+    __tablename__ = "evidencias"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ocorrencia_id: Mapped[int] = mapped_column(ForeignKey("ocorrencias.id"))
+    tipo: Mapped[TipoEvidencia] = mapped_column(Enum(TipoEvidencia))
+    caminho_arquivo: Mapped[str] = mapped_column(String(255))
+    enviado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    ocorrencia: Mapped["Ocorrencia"] = relationship()
+
+
+class TipoFalha(Base):
+    __tablename__ = "tipos_falha"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(100))
+    categoria: Mapped[CategoriaFalha] = mapped_column(Enum(CategoriaFalha))
+    descricao: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class PreDiagnostico(Base):
+    __tablename__ = "pre_diagnosticos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ocorrencia_id: Mapped[int] = mapped_column(ForeignKey("ocorrencias.id"))
+    tipo_falha_id: Mapped[int] = mapped_column(ForeignKey("tipos_falha.id"))
+    confianca: Mapped[float] = mapped_column(Float)
+    modelo_versao: Mapped[str] = mapped_column(String(50))
+    gerado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    ocorrencia: Mapped["Ocorrencia"] = relationship()
+    tipo_falha: Mapped["TipoFalha"] = relationship()
+
+
+class Laudo(Base):
+    __tablename__ = "laudos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ocorrencia_id: Mapped[int] = mapped_column(ForeignKey("ocorrencias.id"))
+    analista_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    tipo_falha_confirmado_id: Mapped[int] = mapped_column(ForeignKey("tipos_falha.id"))
+    garantia_procedente: Mapped[bool] = mapped_column(Boolean)
+    desfecho: Mapped[Desfecho] = mapped_column(Enum(Desfecho))
+    detalhes_desfecho: Mapped[str | None] = mapped_column(Text, nullable=True)
+    numero_laudo: Mapped[str] = mapped_column(String(30), unique=True)
+    data_emissao: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    arquivo_pdf: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    ocorrencia: Mapped["Ocorrencia"] = relationship()
+    analista: Mapped["Usuario"] = relationship()
+    tipo_falha_confirmado: Mapped["TipoFalha"] = relationship()
+
+
+class CasoHistorico(Base):
+    __tablename__ = "casos_historicos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    laudo_id: Mapped[int] = mapped_column(ForeignKey("laudos.id"))
+    tipo_falha_id: Mapped[int] = mapped_column(ForeignKey("tipos_falha.id"))
+    usado_para_treino: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    laudo: Mapped["Laudo"] = relationship()
+    tipo_falha: Mapped["TipoFalha"] = relationship()
+
+
+class LogAuditoria(Base):
+    __tablename__ = "logs_auditoria"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ocorrencia_id: Mapped[int] = mapped_column(ForeignKey("ocorrencias.id"))
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    acao: Mapped[str] = mapped_column(String(100))
+    detalhes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
