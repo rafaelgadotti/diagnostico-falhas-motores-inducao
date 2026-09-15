@@ -1,10 +1,10 @@
+import enum
 from datetime import datetime
-from sqlalchemy import String, Text, Boolean, Float, DateTime, ForeignKey, Enum
+
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
-
-import enum
 
 
 class PerfilUsuario(str, enum.Enum):
@@ -30,14 +30,6 @@ class TipoEvidencia(str, enum.Enum):
 class CategoriaFalha(str, enum.Enum):
     eletrica = "eletrica"
     mecanica = "mecanica"
-
-
-class Desfecho(str, enum.Enum):
-    devolucao = "devolucao"
-    reembolso = "reembolso"
-    conserto_interno = "conserto_interno"
-    encaminhado_fabricante = "encaminhado_fabricante"
-    outro = "outro"
 
 
 class Usuario(Base):
@@ -124,7 +116,6 @@ class Laudo(Base):
     analista_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     tipo_falha_confirmado_id: Mapped[int] = mapped_column(ForeignKey("tipos_falha.id"))
     garantia_procedente: Mapped[bool] = mapped_column(Boolean)
-    desfecho: Mapped[Desfecho] = mapped_column(Enum(Desfecho))
     detalhes_desfecho: Mapped[str | None] = mapped_column(Text, nullable=True)
     numero_laudo: Mapped[str] = mapped_column(String(30), unique=True)
     data_emissao: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

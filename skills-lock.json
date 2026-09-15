@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "skills": {
+    "obsidian-markdown": {
+      "source": "davepoon/buildwithclaude",
+      "sourceType": "github",
+      "skillPath": "plugins/all-skills/skills/obsidian-markdown/SKILL.md",
+      "computedHash": "933acaf996dbe16ee5ac6089460dd943bcf9d6f93d2f4f5fe1ca942e9d26652e"
+    },
+    "react-hook-form": {
+      "source": "TerminalSkills/skills",
+      "sourceType": "github",
+      "skillPath": "skills/react-hook-form/SKILL.md",
+      "computedHash": "1514e6effcaaf3f0086790ea20cf5014410819f2f71042016b562bf4a4acfcfc"
+    },
+    "shadcn": {
+      "source": "shadcn/ui",
+      "sourceType": "github",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "computedHash": "f99ef49d9909d380ca683ceb8dc8c25775c20ee38140112c394e037d8c11ee18"
+    },
+    "tailwind-theme-builder": {
+      "source": "jezweb/claude-skills",
+      "sourceType": "github",
+      "skillPath": "plugins/frontend/skills/tailwind-theme-builder/SKILL.md",
+      "computedHash": "e8a9ac674406de2e6db9cbb09107a4d4e4ce02debbf556a4251bea73add0da12"
+    }
+  }
+}

@@ -1,4 +1,8 @@
+from datetime import datetime
+
 from pydantic import BaseModel
+
+from models import PerfilUsuario, StatusOcorrencia
 
 
 class MotorCreate(BaseModel):
@@ -10,6 +14,45 @@ class MotorCreate(BaseModel):
 
 class MotorRead(MotorCreate):
     id: int
+
+    class Config:
+        from_attributes = True
+
+
+class UsuarioCreate(BaseModel):
+    nome: str
+    email: str
+    senha: str
+    perfil: PerfilUsuario
+
+
+class UsuarioRead(BaseModel):
+    id: int
+    nome: str
+    email: str
+    perfil: PerfilUsuario
+    ativo: bool
+
+    class Config:
+        from_attributes = True
+
+
+class OcorrenciaCreate(BaseModel):
+    motor_id: int
+    tecnico_id: int
+    cliente_nome: str
+    relato_tecnico: str
+
+
+class OcorrenciaRead(BaseModel):
+    id: int
+    motor_id: int
+    tecnico_id: int
+    cliente_nome: str
+    status: StatusOcorrencia
+    relato_tecnico: str
+    data_abertura: datetime
+    data_conclusao: datetime | None
 
     class Config:
         from_attributes = True
