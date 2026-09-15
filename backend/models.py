@@ -32,6 +32,14 @@ class CategoriaFalha(str, enum.Enum):
     mecanica = "mecanica"
 
 
+class Desfecho(str, enum.Enum):
+    devolucao = "devolucao"
+    reembolso = "reembolso"
+    conserto_interno = "conserto_interno"
+    encaminhado_fabricante = "encaminhado_fabricante"
+    outro = "outro"
+
+
 class Usuario(Base):
     __tablename__ = "usuarios"
 
@@ -116,6 +124,7 @@ class Laudo(Base):
     analista_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     tipo_falha_confirmado_id: Mapped[int] = mapped_column(ForeignKey("tipos_falha.id"))
     garantia_procedente: Mapped[bool] = mapped_column(Boolean)
+    desfecho: Mapped[Desfecho] = mapped_column(Enum(Desfecho))
     detalhes_desfecho: Mapped[str | None] = mapped_column(Text, nullable=True)
     numero_laudo: Mapped[str] = mapped_column(String(30), unique=True)
     data_emissao: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

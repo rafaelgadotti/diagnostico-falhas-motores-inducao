@@ -46,8 +46,8 @@ class OcorrenciaCreate(BaseModel):
 
 class OcorrenciaRead(BaseModel):
     id: int
-    motor_id: int
-    tecnico_id: int
+    motor: MotorRead
+    tecnico: UsuarioRead
     cliente_nome: str
     status: StatusOcorrencia
     relato_tecnico: str
