@@ -5,14 +5,16 @@ from sqlalchemy.orm import Session
 import models
 from database import get_db
 from schemas import (
+    LoginRequest,
     MotorCreate,
     MotorRead,
     OcorrenciaCreate,
     OcorrenciaRead,
+    TokenResponse,
     UsuarioCreate,
     UsuarioRead,
 )
-from security import hash_senha
+from security import criar_access_token, exigir_admin, hash_senha, verify_senha
 
 app = FastAPI()
 
@@ -40,13 +42,34 @@ def criar_motor(motor: MotorCreate, db: Session = Depends(get_db)):
 
 
 @app.post("/usuarios", response_model=UsuarioRead)
-def criar_usuario(usuario: UsuarioCreate, db: Session = Depends(get_db)):
+def criar_usuario(
+    usuario: UsuarioCreate,
+    db: Session = Depends(get_db),
+    _admin: models.Usuario = Depends(exigir_admin),
+):
     dados_usuario = usuario.model_dump(exclude={"senha"})
     novo_usuario = models.Usuario(**dados_usuario, senha_hash=hash_senha(usuario.senha))
     db.add(novo_usuario)
     db.commit()
     db.refresh(novo_usuario)
     return novo_usuario
+
+
+@app.post("/login", response_model=TokenResponse)
+def login(dados: LoginRequest, db: Session = Depends(get_db)):
+    usuario = db.query(models.Usuario).filter(models.Usuario.email == dados.email).first()
+    if usuario is None or not verify_senha(dados.senha, usuario.senha_hash):
+        raise HTTPException(status_code=401, detail="Email ou senha incorretos")
+
+    if not usuario.ativo:
+        raise HTTPException(
+            status_code=401,
+            detail="Usuário inativo",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = criar_access_token({"sub": str(usuario.id)})
+    return TokenResponse(access_token=token, usuario=usuario)
 
 
 @app.post("/ocorrencias", response_model=OcorrenciaRead)

@@ -1,9 +1,72 @@
+from datetime import datetime, timedelta, timezone
+
 import bcrypt
+import jwt
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+import models
+from config import settings
+from database import get_db
+
+bearer_scheme = HTTPBearer()
 
 
 def hash_senha(senha: str) -> str:
     return bcrypt.hashpw(senha.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def verificar_senha(senha_plana: str, senha_hash: str) -> bool:
+def verify_senha(senha_plana: str, senha_hash: str) -> bool:
     return bcrypt.checkpw(senha_plana.encode("utf-8"), senha_hash.encode("utf-8"))
+
+
+def criar_access_token(dados: dict) -> str:
+    expira_em = datetime.now(timezone.utc) + timedelta(
+        minutes=settings.access_token_expire_minutes
+    )
+    payload = {**dados, "exp": expira_em}
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
+
+
+def get_usuario_atual(
+    credenciais: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> models.Usuario:
+    erro_credenciais = HTTPException(
+        status_code=401,
+        detail="Token inválido ou expirado",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    try:
+        payload = jwt.decode(
+            credenciais.credentials,
+            settings.secret_key,
+            algorithms=[settings.algorithm],
+        )
+        usuario_id = int(payload["sub"])
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        raise erro_credenciais
+
+    usuario = db.get(models.Usuario, usuario_id)
+    if usuario is None:
+        raise erro_credenciais
+    if not usuario.ativo:
+        raise HTTPException(
+            status_code=401,
+            detail="Usuário inativo",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return usuario
+
+
+def exigir_admin(
+    usuario: models.Usuario = Depends(get_usuario_atual),
+) -> models.Usuario:
+    if usuario.perfil != models.PerfilUsuario.admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Apenas administradores podem realizar esta ação",
+        )
+    return usuario

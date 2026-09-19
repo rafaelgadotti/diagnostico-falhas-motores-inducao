@@ -37,6 +37,17 @@ class UsuarioRead(BaseModel):
         from_attributes = True
 
 
+class LoginRequest(BaseModel):
+    email: str
+    senha: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    usuario: UsuarioRead
+
+
 class OcorrenciaCreate(BaseModel):
     motor_id: int
     tecnico_id: int
