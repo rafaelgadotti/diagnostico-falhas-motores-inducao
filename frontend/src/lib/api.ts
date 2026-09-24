@@ -42,3 +42,37 @@ export async function getOcorrencias(): Promise<Ocorrencia[]> {
   }
   return response.json()
 }
+
+export interface Usuario {
+  id: number
+  nome: string
+  email: string
+  perfil: PerfilUsuario
+  ativo: boolean
+}
+
+export interface TokenResponse {
+  access_token: string
+  token_type: string
+  usuario: Usuario
+}
+
+export async function login(email: string, senha: string): Promise<TokenResponse> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, senha }),
+    })
+  } catch {
+    throw new Error("Não foi possível conectar ao servidor. Verifique sua conexão.")
+  }
+
+  if (!response.ok) {
+    const corpo = await response.json().catch(() => null)
+    throw new Error(corpo?.detail ?? "Não foi possível entrar. Tente novamente.")
+  }
+
+  return response.json()
+}

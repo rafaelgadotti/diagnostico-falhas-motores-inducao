@@ -30,7 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { getOcorrencias, type Ocorrencia, type StatusOcorrencia } from "@/lib/api"
-import { cn } from "@/lib/utils"
+import { cn, iniciais } from "@/lib/utils"
 
 const DIAS_SEM_ATUALIZACAO = 5
 const MS_POR_DIA = 24 * 60 * 60 * 1000
@@ -43,27 +43,27 @@ const statusConfig: Record<
 > = {
   aberta: {
     label: "Aberta",
-    badge: "border-amber-300 bg-amber-50 text-amber-800",
-    dot: "bg-amber-500",
-    chip: "bg-amber-50 text-amber-800",
+    badge: "border-amber-500/30 bg-amber-500/15 text-amber-300",
+    dot: "bg-amber-400",
+    chip: "bg-amber-500/15 text-amber-300",
   },
   em_analise: {
     label: "Em análise",
-    badge: "border-blue-200 bg-blue-50 text-blue-700",
-    dot: "bg-blue-500",
-    chip: "bg-blue-50 text-blue-700",
+    badge: "border-blue-500/30 bg-blue-500/15 text-blue-300",
+    dot: "bg-blue-400",
+    chip: "bg-blue-500/15 text-blue-300",
   },
   aguardando_info: {
     label: "Aguardando info",
-    badge: "border-violet-200 bg-violet-50 text-violet-700",
-    dot: "bg-violet-500",
-    chip: "bg-violet-50 text-violet-700",
+    badge: "border-violet-500/30 bg-violet-500/15 text-violet-300",
+    dot: "bg-violet-400",
+    chip: "bg-violet-500/15 text-violet-300",
   },
   concluida: {
     label: "Concluída",
-    badge: "border-green-200 bg-green-50 text-green-700",
-    dot: "bg-green-500",
-    chip: "bg-green-50 text-green-700",
+    badge: "border-emerald-500/30 bg-emerald-500/15 text-emerald-300",
+    dot: "bg-emerald-400",
+    chip: "bg-emerald-500/15 text-emerald-300",
   },
 }
 
@@ -95,13 +95,6 @@ function formatarData(iso: string): string {
 
 function codigoOcorrencia(id: number): string {
   return `OC-${String(id).padStart(4, "0")}`
-}
-
-function iniciais(nome: string): string {
-  const partes = nome.trim().split(/\s+/)
-  const primeira = partes[0]?.[0] ?? ""
-  const ultima = partes.length > 1 ? partes[partes.length - 1][0] : ""
-  return (primeira + ultima).toUpperCase()
 }
 
 function normalizar(texto: string): string {
@@ -207,33 +200,33 @@ export function OcorrenciasPage() {
           valor={pronto ? contagem.aberta : null}
           icon={FolderOpen}
           carregando={carregando}
-          iconeClasse="bg-amber-100 text-amber-600"
-          valorClasse="text-amber-800"
+          iconeClasse="bg-amber-500/15 text-amber-400"
+          valorClasse="text-amber-300"
         />
         <StatCard
           label="Em análise"
           valor={pronto ? contagem.em_analise : null}
           icon={Clock}
           carregando={carregando}
-          iconeClasse="bg-blue-100 text-blue-600"
-          valorClasse="text-blue-800"
+          iconeClasse="bg-blue-500/15 text-blue-400"
+          valorClasse="text-blue-300"
         />
         <StatCard
           label="Concluídas"
           valor={pronto ? contagem.concluida : null}
           icon={CircleCheck}
           carregando={carregando}
-          iconeClasse="bg-green-100 text-green-600"
-          valorClasse="text-green-800"
+          iconeClasse="bg-emerald-500/15 text-emerald-400"
+          valorClasse="text-emerald-300"
         />
       </section>
 
       {carga.estado === "erro" && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
         >
-          <TriangleAlert className="size-4 shrink-0 text-red-600" />
+          <TriangleAlert className="size-4 shrink-0 text-red-400" />
           <span className="flex-1">
             Não foi possível carregar as ocorrências. Verifique se o servidor está
             em execução e tente novamente.
@@ -245,8 +238,8 @@ export function OcorrenciasPage() {
       )}
 
       {totalSemAtualizacao > 0 && (
-        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-orange-200 bg-orange-50 px-3.5 py-2 text-xs text-orange-800">
-          <TriangleAlert className="size-3.5 shrink-0 text-orange-600" />
+        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-orange-500/30 bg-orange-500/10 px-3.5 py-2 text-xs text-orange-300">
+          <TriangleAlert className="size-3.5 shrink-0 text-orange-400" />
           {totalSemAtualizacao}{" "}
           {totalSemAtualizacao === 1 ? "ocorrência sem atualização" : "ocorrências sem atualização"}{" "}
           há mais de {DIAS_SEM_ATUALIZACAO} dias — requer atenção.
@@ -417,7 +410,7 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
   const status = statusConfig[o.status]
 
   return (
-    <TableRow className={cn(atrasada && "bg-red-50/50 hover:bg-red-50/80")}>
+    <TableRow className={cn(atrasada && "bg-red-500/10 hover:bg-red-500/15")}>
       <TableCell
         className={cn(
           "px-4 py-3.25 first:pl-5 last:pr-5",
@@ -456,7 +449,7 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
           </Badge>
           {atrasada && (
             <TriangleAlert
-              className="size-3.5 shrink-0 text-red-500"
+              className="size-3.5 shrink-0 text-red-400"
               aria-label="Sem atualização"
             />
           )}
@@ -465,7 +458,7 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
       <TableCell className="px-4 py-3.25 first:pl-5 last:pr-5">
         <div className="text-[12.5px]">{formatarData(o.data_abertura)}</div>
         {atrasada && (
-          <div className="mt-0.5 text-[10px] text-red-500">
+          <div className="mt-0.5 text-[10px] text-red-400">
             {diasDesde(o.data_abertura)} dias sem atualização
           </div>
         )}
