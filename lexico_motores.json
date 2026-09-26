@@ -1,0 +1,69 @@
+{
+  "_comentario": "Lexico usado por triagem_pdfs.py para localizar secoes dentro dos Laudos Tecnicos (RATs) da Famac Motobombas e para classificar cada RAT nos buckets ACEITO/REVISAR/ESCANEADO/REJEITADO. Construido a partir da inspecao de 200 RATs reais em dados/rats_brutos/ (25/09/2026).",
+
+  "identificacao_rat": {
+    "regex_nome_arquivo": "RAT\\s*(\\d{3,7})",
+    "regex_conteudo": "RAT\\s*N[ºo°]?\\s*:?\\s*[\\r\\n]*\\s*(\\d{3,7})"
+  },
+
+  "secoes": {
+    "defeito_reclamado": ["Defeito reclamado:"],
+    "analise_produto": ["Analise do Produto:", "Análise do Produto:"],
+    "evidencias": ["Evidências:", "Evidencias:"],
+    "causas_provaveis": ["Causas prováveis:", "Causas provaveis:"],
+    "imagens": ["Imagens:"],
+    "conclusao": ["Conclusão:", "Conclusao:"],
+    "analista": ["Analista:"]
+  },
+
+  "termos_motor": [
+    "motobomba", "motobombas", "motor", "motores", "bobina", "bobinado",
+    "bobinas", "enrolamento", "rolamento", "rolamentos", "rotor", "estator",
+    "eixo", "vedação", "vedacao", "selo mecânico", "selo mecanico",
+    "capacitor", "curto-circuito", "curto circuito", "curto entre espiras",
+    "sobrecarga", "sobreaquecimento", "sobretensão", "sobretensao",
+    "subtensão", "subtensao", "isolante", "isolação", "isolacao",
+    "carcaça", "carcaca", "impelidor", "rotor travado", "vazamento",
+    "ventilação", "ventilacao", "curva hidráulica", "curva hidraulica",
+    "bomba", "queima", "queimado", "queimou", "terminal", "cabo de ligação",
+    "cabo de ligacao", "placa de identificação", "placa de identificacao",
+    "etiqueta da bomba"
+  ],
+
+  "garantia": {
+    "negativo": [
+      "não se enquadra em garantia",
+      "nao se enquadra em garantia",
+      "não se enquadra nos critérios de garantia",
+      "nao se enquadra nos criterios de garantia",
+      "não consiste em garantia",
+      "nao consiste em garantia",
+      "não caracteriza a garantia",
+      "nao caracteriza a garantia",
+      "não caracteriza garantia",
+      "nao caracteriza garantia",
+      "não caracterizam garantia",
+      "nao caracterizam garantia"
+    ],
+    "positivo": [
+      "se enquadra em garantia",
+      "enquadra-se em garantia",
+      "enquadra-se nos critérios de garantia",
+      "enquadra-se nos criterios de garantia",
+      "caracteriza garantia",
+      "caracteriza a garantia",
+      "coberto pela garantia",
+      "atende aos critérios de garantia",
+      "atende aos criterios de garantia",
+      "procede em garantia",
+      "garantia aprovada",
+      "defeito de fabricação confirmado",
+      "defeito de fabricacao confirmado"
+    ]
+  },
+
+  "letterhead_imagens": {
+    "_comentario": "Dimensoes (largura, altura) de imagens de logo/cabecalho da Famac que se repetem em toda pagina e nao sao fotos da avaria.",
+    "dimensoes_conhecidas": [[1300, 1013], [280, 77], [386, 69]]
+  }
+}

@@ -19,3 +19,13 @@ uploads/
 Thumbs.db
 
 notas-projeto/.obsidian/
+
+# Dados sensíveis do projeto
+uploads/
+dados/
+*.db
+
+# Artefatos de ML derivados de fotos reais de clientes (dado sensivel, mesmo motivo de dados/)
+backend/ml/**/*.csv
+backend/ml/**/*.parquet
+backend/ml/**/*.joblib
