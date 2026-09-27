@@ -1,0 +1,45 @@
+import type { StatusOcorrencia } from "@/lib/api"
+
+export const statusConfig: Record<
+  StatusOcorrencia,
+  { label: string; badge: string; dot: string; chip: string }
+> = {
+  aberta: {
+    label: "Aberta",
+    badge: "border-amber-500/30 bg-amber-500/15 text-amber-300",
+    dot: "bg-amber-400",
+    chip: "bg-amber-500/15 text-amber-300",
+  },
+  em_analise: {
+    label: "Em análise",
+    badge: "border-blue-500/30 bg-blue-500/15 text-blue-300",
+    dot: "bg-blue-400",
+    chip: "bg-blue-500/15 text-blue-300",
+  },
+  aguardando_info: {
+    label: "Aguardando info",
+    badge: "border-violet-500/30 bg-violet-500/15 text-violet-300",
+    dot: "bg-violet-400",
+    chip: "bg-violet-500/15 text-violet-300",
+  },
+  concluida: {
+    label: "Concluída",
+    badge: "border-emerald-500/30 bg-emerald-500/15 text-emerald-300",
+    dot: "bg-emerald-400",
+    chip: "bg-emerald-500/15 text-emerald-300",
+  },
+}
+
+// O backend grava datetime.utcnow() e serializa sem fuso; sem o "Z" o JS
+// interpretaria a data como horário local.
+export function parseDataUtc(iso: string): Date {
+  return new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`)
+}
+
+export function formatarData(iso: string): string {
+  return parseDataUtc(iso).toLocaleDateString("pt-BR")
+}
+
+export function codigoOcorrencia(id: number): string {
+  return `OC-${String(id).padStart(4, "0")}`
+}

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -10,7 +11,9 @@ import models
 from config import settings
 from database import get_db
 
-bearer_scheme = HTTPBearer()
+# auto_error=False: sem o header, o HTTPBearer responderia 403; a checagem
+# fica em get_usuario_atual para padronizar 401.
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def hash_senha(senha: str) -> str:
@@ -30,9 +33,16 @@ def criar_access_token(dados: dict) -> str:
 
 
 def get_usuario_atual(
-    credenciais: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    credenciais: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> models.Usuario:
+    if credenciais is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Não autenticado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     erro_credenciais = HTTPException(
         status_code=401,
         detail="Token inválido ou expirado",
@@ -61,12 +71,26 @@ def get_usuario_atual(
     return usuario
 
 
-def exigir_admin(
-    usuario: models.Usuario = Depends(get_usuario_atual),
-) -> models.Usuario:
-    if usuario.perfil != models.PerfilUsuario.admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Apenas administradores podem realizar esta ação",
-        )
-    return usuario
+def exigir_perfil(
+    *perfis: models.PerfilUsuario, detalhe: str | None = None
+) -> Callable[..., models.Usuario]:
+    """Dependency que exige um dos perfis informados (403 caso contrário)."""
+    mensagem = detalhe or (
+        "Ação permitida apenas para os perfis: "
+        + ", ".join(p.value for p in perfis)
+    )
+
+    def dependencia(
+        usuario: models.Usuario = Depends(get_usuario_atual),
+    ) -> models.Usuario:
+        if usuario.perfil not in perfis:
+            raise HTTPException(status_code=403, detail=mensagem)
+        return usuario
+
+    return dependencia
+
+
+exigir_admin = exigir_perfil(
+    models.PerfilUsuario.admin,
+    detalhe="Apenas administradores podem realizar esta ação",
+)

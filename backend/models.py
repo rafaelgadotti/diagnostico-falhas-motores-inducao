@@ -25,6 +25,7 @@ class TipoEvidencia(str, enum.Enum):
     video = "video"
     audio = "audio"
     documento = "documento"
+    etiqueta_motor = "etiqueta_motor"
 
 
 class CategoriaFalha(str, enum.Enum):
@@ -57,6 +58,14 @@ class Motor(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     numero_serie: Mapped[str] = mapped_column(String(80), unique=True)
+    # Nullable no banco por causa dos motores legados; a obrigatoriedade em
+    # cadastros novos fica no schema MotorCreate.
+    codigo_interno_famac: Mapped[str | None] = mapped_column(
+        String(80), unique=True, nullable=True
+    )
+    codigo_sap_weg: Mapped[str | None] = mapped_column(
+        String(80), unique=True, nullable=True
+    )
     modelo: Mapped[str] = mapped_column(String(120))
     fabricante: Mapped[str] = mapped_column(String(120))
     potencia_cv: Mapped[float] = mapped_column(Float)
@@ -79,6 +88,7 @@ class Ocorrencia(Base):
 
     motor: Mapped["Motor"] = relationship()
     tecnico: Mapped["Usuario"] = relationship()
+    evidencias: Mapped[list["Evidencia"]] = relationship(back_populates="ocorrencia")
 
 
 class Evidencia(Base):
@@ -90,7 +100,7 @@ class Evidencia(Base):
     caminho_arquivo: Mapped[str] = mapped_column(String(255))
     enviado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    ocorrencia: Mapped["Ocorrencia"] = relationship()
+    ocorrencia: Mapped["Ocorrencia"] = relationship(back_populates="evidencias")
 
 
 class TipoFalha(Base):

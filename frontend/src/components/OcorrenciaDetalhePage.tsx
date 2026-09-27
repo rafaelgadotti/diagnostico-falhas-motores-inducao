@@ -1,0 +1,505 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import { ArrowLeft, FileCheck, ImageOff, TriangleAlert } from "lucide-react"
+
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  API_BASE_URL,
+  getOcorrencia,
+  getTiposFalha,
+  type CategoriaFalha,
+  type Desfecho,
+  type Evidencia,
+  type OcorrenciaDetalhe,
+  type TipoFalha,
+} from "@/lib/api"
+import { codigoOcorrencia, formatarData, statusConfig } from "@/lib/ocorrencias"
+import { cn, iniciais } from "@/lib/utils"
+
+const categoriaLabels: Record<CategoriaFalha, string> = {
+  eletrica: "Elétrica",
+  mecanica: "Mecânica",
+}
+
+const desfechoItems: Record<Desfecho, string> = {
+  devolucao: "Devolução",
+  reembolso: "Reembolso",
+  conserto_interno: "Conserto Interno",
+  encaminhado_fabricante: "Encaminhado ao Fabricante",
+  outro: "Outro",
+}
+
+type Parecer = "procedente" | "improcedente"
+
+const rotuloClasse =
+  "text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
+
+function urlEvidencia(e: Evidencia): string {
+  return `${API_BASE_URL}/${e.caminho_arquivo}`
+}
+
+function nomeArquivo(caminho: string): string {
+  return caminho.split(/[\\/]/).pop() || caminho
+}
+
+type Carga =
+  | { estado: "carregando" }
+  | { estado: "erro" }
+  | { estado: "pronto"; ocorrencia: OcorrenciaDetalhe; tiposFalha: TipoFalha[] }
+
+export function OcorrenciaDetalhePage() {
+  const { id = "" } = useParams()
+  // A key garante estado limpo (carga e formulário) ao trocar de ocorrência.
+  return <Detalhe key={id} id={id} />
+}
+
+function Detalhe({ id }: { id: string }) {
+  const navigate = useNavigate()
+  const [carga, setCarga] = useState<Carga>({ estado: "carregando" })
+  const [tentativa, setTentativa] = useState(0)
+  const [fotoAberta, setFotoAberta] = useState<Evidencia | null>(null)
+
+  const [tipoFalhaId, setTipoFalhaId] = useState<string | null>(null)
+  const [parecer, setParecer] = useState<Parecer | null>(null)
+  const [desfecho, setDesfecho] = useState<Desfecho | null>(null)
+  const [observacoes, setObservacoes] = useState("")
+
+  useEffect(() => {
+    let cancelado = false
+    Promise.all([getOcorrencia(id), getTiposFalha()])
+      .then(([ocorrencia, tiposFalha]) => {
+        if (!cancelado) setCarga({ estado: "pronto", ocorrencia, tiposFalha })
+      })
+      .catch(() => {
+        if (!cancelado) setCarga({ estado: "erro" })
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [id, tentativa])
+
+  function tentarNovamente() {
+    setCarga({ estado: "carregando" })
+    setTentativa((t) => t + 1)
+  }
+
+  const tiposFalha = useMemo(
+    () => (carga.estado === "pronto" ? carga.tiposFalha : []),
+    [carga]
+  )
+
+  const tiposPorCategoria = useMemo(() => {
+    const grupos: Record<CategoriaFalha, TipoFalha[]> = { eletrica: [], mecanica: [] }
+    for (const t of tiposFalha) grupos[t.categoria].push(t)
+    return grupos
+  }, [tiposFalha])
+
+  const tipoFalhaItems = useMemo(
+    () => Object.fromEntries(tiposFalha.map((t) => [String(t.id), t.nome])),
+    [tiposFalha]
+  )
+
+  const podeEmitir = tipoFalhaId !== null && parecer !== null
+
+  return (
+    <div className="mx-auto flex w-full max-w-400 flex-col gap-3.5 p-8">
+      <div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 gap-1.5 text-xs text-muted-foreground"
+          onClick={() => navigate("/")}
+        >
+          <ArrowLeft className="size-3.5" />
+          Voltar
+        </Button>
+      </div>
+
+      {carga.estado === "carregando" && <DetalheSkeleton />}
+
+      {carga.estado === "erro" && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+        >
+          <TriangleAlert className="size-4 shrink-0 text-red-400" />
+          <span className="flex-1">
+            Não foi possível carregar a ocorrência. Verifique se ela existe e se o
+            servidor está em execução.
+          </span>
+          <Button variant="outline" size="sm" onClick={tentarNovamente}>
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+
+      {carga.estado === "pronto" && (
+        <>
+          <Cabecalho ocorrencia={carga.ocorrencia} />
+
+          <MotorEtiqueta ocorrencia={carga.ocorrencia} onAbrir={setFotoAberta} />
+
+          <section className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+            <div className="rounded-xl border bg-card px-5 py-4">
+              <h2 className={rotuloClasse}>Relato do técnico</h2>
+              <p className="mt-3 text-[13px] leading-relaxed whitespace-pre-wrap">
+                {carga.ocorrencia.relato_tecnico}
+              </p>
+            </div>
+            <Evidencias
+              evidencias={carga.ocorrencia.evidencias}
+              onAbrir={setFotoAberta}
+            />
+          </section>
+
+          <section className="rounded-xl border bg-card px-5 py-4">
+            <h2 className={rotuloClasse}>Diagnóstico e Parecer</h2>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Campo rotulo="Tipo de Falha" htmlFor="tipo-falha">
+                <Select
+                  value={tipoFalhaId}
+                  items={tipoFalhaItems}
+                  onValueChange={(valor) => setTipoFalhaId((valor as string | null) ?? null)}
+                >
+                  <SelectTrigger id="tipo-falha" className="h-8.5 w-full bg-card text-[13px]">
+                    <SelectValue placeholder="Selecione o tipo de falha" />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false} align="start">
+                    {tiposFalha.length === 0 && (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        Nenhum tipo de falha cadastrado.
+                      </div>
+                    )}
+                    {(Object.keys(categoriaLabels) as CategoriaFalha[])
+                      .filter((c) => tiposPorCategoria[c].length > 0)
+                      .map((c) => (
+                        <SelectGroup key={c}>
+                          <SelectLabel>{categoriaLabels[c]}</SelectLabel>
+                          {tiposPorCategoria[c].map((t) => (
+                            <SelectItem key={t.id} value={String(t.id)}>
+                              {t.nome}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </Campo>
+
+              <Campo rotulo="Parecer da garantia">
+                <div role="group" aria-label="Parecer da garantia" className="flex gap-2">
+                  {(["procedente", "improcedente"] as const).map((opcao) => (
+                    <Button
+                      key={opcao}
+                      variant={parecer === opcao ? "default" : "outline"}
+                      aria-pressed={parecer === opcao}
+                      className="h-8.5 flex-1 text-[13px]"
+                      onClick={() => setParecer(opcao)}
+                    >
+                      {opcao === "procedente" ? "Procedente" : "Improcedente"}
+                    </Button>
+                  ))}
+                </div>
+              </Campo>
+
+              <Campo rotulo="Desfecho" htmlFor="desfecho">
+                <Select
+                  value={desfecho}
+                  items={desfechoItems}
+                  onValueChange={(valor) => setDesfecho((valor as Desfecho | null) ?? null)}
+                >
+                  <SelectTrigger id="desfecho" className="h-8.5 w-full bg-card text-[13px]">
+                    <SelectValue placeholder="Selecione o desfecho" />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false} align="start">
+                    {Object.entries(desfechoItems).map(([valor, label]) => (
+                      <SelectItem key={valor} value={valor}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Campo>
+
+              <Campo rotulo="Observações" htmlFor="observacoes" className="md:col-span-2">
+                <Textarea
+                  id="observacoes"
+                  value={observacoes}
+                  onChange={(e) => setObservacoes(e.target.value)}
+                  placeholder="Detalhes adicionais sobre o diagnóstico..."
+                  className="min-h-24 text-[13px] md:text-[13px]"
+                />
+              </Campo>
+            </div>
+          </section>
+
+          <footer className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+            {!podeEmitir && (
+              <span className="text-xs text-muted-foreground">
+                Selecione o tipo de falha e o parecer para emitir o laudo.
+              </span>
+            )}
+            <Button
+              className="h-8.5 gap-2 px-3.5 text-xs font-semibold"
+              disabled={!podeEmitir}
+              onClick={() => alert("Em breve: geração do laudo")}
+            >
+              <FileCheck className="size-4" />
+              Emitir Laudo
+            </Button>
+          </footer>
+        </>
+      )}
+
+      <Dialog
+        open={fotoAberta !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto) setFotoAberta(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-3xl">
+          {fotoAberta && (
+            <>
+              <DialogTitle className="pr-8 font-mono text-xs text-muted-foreground">
+                {nomeArquivo(fotoAberta.caminho_arquivo)}
+              </DialogTitle>
+              <img
+                src={urlEvidencia(fotoAberta)}
+                alt={nomeArquivo(fotoAberta.caminho_arquivo)}
+                className="max-h-[75vh] w-full rounded-lg object-contain"
+              />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function Cabecalho({ ocorrencia: o }: { ocorrencia: OcorrenciaDetalhe }) {
+  const status = statusConfig[o.status]
+
+  return (
+    <header className="mb-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-xl leading-tight font-bold tracking-tight">
+          {o.cliente_nome}
+          <span className="text-muted-foreground"> · {o.motor.modelo}</span>
+        </h1>
+        <Badge
+          variant="outline"
+          className={cn("h-4.5 gap-1.5 px-2 text-[10.5px]", status.badge)}
+        >
+          <span className={cn("size-1.5 rounded-full", status.dot)} />
+          {status.label}
+        </Badge>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span className="font-mono text-[11px]">{codigoOcorrencia(o.id)}</span>
+        <span aria-hidden>·</span>
+        <span className="flex items-center gap-1.5">
+          <Avatar className="size-4.5">
+            <AvatarFallback className="bg-primary text-[8px] font-semibold text-primary-foreground">
+              {iniciais(o.tecnico.nome)}
+            </AvatarFallback>
+          </Avatar>
+          {o.tecnico.nome}
+        </span>
+        <span aria-hidden>·</span>
+        <span>Aberta em {formatarData(o.data_abertura)}</span>
+        <span aria-hidden>·</span>
+        <span>
+          {o.data_conclusao
+            ? `Concluída em ${formatarData(o.data_conclusao)}`
+            : "Ainda não concluída"}
+        </span>
+      </div>
+    </header>
+  )
+}
+
+function MotorEtiqueta({
+  ocorrencia: o,
+  onAbrir,
+}: {
+  ocorrencia: OcorrenciaDetalhe
+  onAbrir: (e: Evidencia) => void
+}) {
+  // Se houver mais de uma etiqueta enviada, vale a mais recente.
+  const etiqueta = o.evidencias
+    .filter((e) => e.tipo === "etiqueta_motor")
+    .sort((a, b) => b.enviado_em.localeCompare(a.enviado_em))[0]
+
+  const dados: [string, string][] = [
+    ["Nº de série", o.motor.numero_serie],
+    ["Cód. interno FAMAC", o.motor.codigo_interno_famac ?? "—"],
+    ["Cód. SAP WEG", o.motor.codigo_sap_weg ?? "—"],
+    ["Modelo", o.motor.modelo],
+    ["Fabricante", o.motor.fabricante],
+    ["Potência", `${o.motor.potencia_cv.toLocaleString("pt-BR")} cv`],
+  ]
+
+  return (
+    <section className="flex flex-col gap-5 rounded-xl border bg-card px-5 py-4 sm:flex-row sm:items-start">
+      <div className="flex-1">
+        <h2 className={rotuloClasse}>Motor</h2>
+        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3">
+          {dados.map(([rotulo, valor]) => (
+            <div key={rotulo}>
+              <dt className="text-[10px] text-muted-foreground">{rotulo}</dt>
+              <dd className="mt-0.5 font-mono text-[12.5px]">{valor}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div className="w-full sm:w-44">
+        <h2 className={rotuloClasse}>Etiqueta do Motor</h2>
+        <div className="mt-3">
+          {etiqueta ? (
+            <Miniatura
+              evidencia={etiqueta}
+              onAbrir={() => onAbrir(etiqueta)}
+              className="aspect-4/3 w-full"
+            />
+          ) : (
+            <div className="flex aspect-4/3 w-full items-center justify-center rounded-lg border border-dashed px-3 text-center text-[11px] text-muted-foreground">
+              Nenhuma etiqueta enviada.
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Evidencias({
+  evidencias,
+  onAbrir,
+}: {
+  evidencias: Evidencia[]
+  onAbrir: (e: Evidencia) => void
+}) {
+  const fotos = evidencias.filter((e) => e.tipo === "foto")
+
+  return (
+    <div className="rounded-xl border bg-card px-5 py-4">
+      <h2 className={rotuloClasse}>
+        Evidências{fotos.length > 0 && ` (${fotos.length})`}
+      </h2>
+      {fotos.length === 0 ? (
+        <p className="mt-3 text-[13px] text-muted-foreground">Nenhuma foto enviada.</p>
+      ) : (
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+          {fotos.map((f) => (
+            <Miniatura key={f.id} evidencia={f} onAbrir={() => onAbrir(f)} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Miniatura({
+  evidencia,
+  onAbrir,
+  className = "aspect-square",
+}: {
+  evidencia: Evidencia
+  onAbrir: () => void
+  className?: string
+}) {
+  const [falhou, setFalhou] = useState(false)
+  const nome = nomeArquivo(evidencia.caminho_arquivo)
+
+  if (falhou) {
+    return (
+      <div
+        title={`Não foi possível carregar ${nome}`}
+        className={cn(
+          "flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed bg-muted/40 p-2 text-muted-foreground",
+          className
+        )}
+      >
+        <ImageOff className="size-5" />
+        <span className="w-full truncate text-center font-mono text-[10px]">{nome}</span>
+      </div>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onAbrir}
+      title={nome}
+      className={cn(
+        "overflow-hidden rounded-lg border bg-muted/40 transition-opacity outline-none hover:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50",
+        className
+      )}
+    >
+      <img
+        src={urlEvidencia(evidencia)}
+        alt={nome}
+        loading="lazy"
+        onError={() => setFalhou(true)}
+        className="size-full object-cover"
+      />
+    </button>
+  )
+}
+
+function Campo({
+  rotulo,
+  htmlFor,
+  className,
+  children,
+}: {
+  rotulo: string
+  htmlFor?: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className={rotuloClasse}>
+          {rotulo}
+        </label>
+      ) : (
+        <span className={rotuloClasse}>{rotulo}</span>
+      )}
+      {children}
+    </div>
+  )
+}
+
+function DetalheSkeleton() {
+  return (
+    <>
+      <div className="mb-2">
+        <Skeleton className="h-6 w-72" />
+        <Skeleton className="mt-2.5 h-3 w-96" />
+      </div>
+      <Skeleton className="h-36 rounded-xl" />
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+        <Skeleton className="h-40 rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
+      </div>
+      <Skeleton className="h-64 rounded-xl" />
+    </>
+  )
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { useNavigate } from "react-router-dom"
 import {
   CircleCheck,
   Clock,
@@ -30,42 +31,18 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { getOcorrencias, type Ocorrencia, type StatusOcorrencia } from "@/lib/api"
+import {
+  codigoOcorrencia,
+  formatarData,
+  parseDataUtc,
+  statusConfig,
+} from "@/lib/ocorrencias"
 import { cn, iniciais } from "@/lib/utils"
 
 const DIAS_SEM_ATUALIZACAO = 5
 const MS_POR_DIA = 24 * 60 * 60 * 1000
 
 type FiltroStatus = StatusOcorrencia | "todos"
-
-const statusConfig: Record<
-  StatusOcorrencia,
-  { label: string; badge: string; dot: string; chip: string }
-> = {
-  aberta: {
-    label: "Aberta",
-    badge: "border-amber-500/30 bg-amber-500/15 text-amber-300",
-    dot: "bg-amber-400",
-    chip: "bg-amber-500/15 text-amber-300",
-  },
-  em_analise: {
-    label: "Em análise",
-    badge: "border-blue-500/30 bg-blue-500/15 text-blue-300",
-    dot: "bg-blue-400",
-    chip: "bg-blue-500/15 text-blue-300",
-  },
-  aguardando_info: {
-    label: "Aguardando info",
-    badge: "border-violet-500/30 bg-violet-500/15 text-violet-300",
-    dot: "bg-violet-400",
-    chip: "bg-violet-500/15 text-violet-300",
-  },
-  concluida: {
-    label: "Concluída",
-    badge: "border-emerald-500/30 bg-emerald-500/15 text-emerald-300",
-    dot: "bg-emerald-400",
-    chip: "bg-emerald-500/15 text-emerald-300",
-  },
-}
 
 const filtroItems: Record<FiltroStatus, string> = {
   todos: "Todos os status",
@@ -75,26 +52,12 @@ const filtroItems: Record<FiltroStatus, string> = {
   concluida: statusConfig.concluida.label,
 }
 
-// O backend grava datetime.utcnow() e serializa sem fuso; sem o "Z" o JS
-// interpretaria a data como horário local.
-function parseDataUtc(iso: string): Date {
-  return new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`)
-}
-
 function diasDesde(iso: string): number {
   return Math.floor((Date.now() - parseDataUtc(iso).getTime()) / MS_POR_DIA)
 }
 
 function semAtualizacao(o: Ocorrencia): boolean {
   return o.status === "aberta" && diasDesde(o.data_abertura) > DIAS_SEM_ATUALIZACAO
-}
-
-function formatarData(iso: string): string {
-  return parseDataUtc(iso).toLocaleDateString("pt-BR")
-}
-
-function codigoOcorrencia(id: number): string {
-  return `OC-${String(id).padStart(4, "0")}`
 }
 
 function normalizar(texto: string): string {
@@ -406,11 +369,29 @@ function StatCard({
 }
 
 function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
+  const navigate = useNavigate()
   const atrasada = semAtualizacao(o)
   const status = statusConfig[o.status]
 
+  function abrirDetalhe() {
+    navigate(`/ocorrencias/${o.id}`)
+  }
+
   return (
-    <TableRow className={cn(atrasada && "bg-red-500/10 hover:bg-red-500/15")}>
+    <TableRow
+      tabIndex={0}
+      onClick={abrirDetalhe}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          abrirDetalhe()
+        }
+      }}
+      className={cn(
+        "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        atrasada && "bg-red-500/10 hover:bg-red-500/15"
+      )}
+    >
       <TableCell
         className={cn(
           "px-4 py-3.25 first:pl-5 last:pr-5",
