@@ -16,9 +16,14 @@ Regras:
   {Bobinagem/Estator, Rolamento} (inclui "Múltiplas" formadas so por essas
   duas). Saem fora_de_escopo_bomba, Ambígua, Não identificada, Outra e
   qualquer RAT com Rotor ou Carcaça.
+- Do lote 1 saem tambem os RATs marcados a mao em manifest_categorias.csv com
+  fora_de_escopo_bomba = "sim" ou motor_nao_aberto = "sim".
 - relato_bruto e a queixa inicial ("Defeito reclamado"), extraida como em
   preparar_texto.py; texto_constatacao e a analise do analista (so a clausula
-  "Evidencias:" quando existe).
+  "Evidencias:" quando existe). constatacao_especifica = 1 quando veio dessa
+  clausula e 0 quando e o texto padrao da analise.
+- Fotos repetidas (mesmo SHA-256) entram uma vez so no dataset inteiro: fica
+  a primeira ocorrencia.
 - origem_da_categoria diz de onde saem as palavras do rotulo: "constatação"
   (laudo sem relato), "ambos" (a constatacao sozinha daria os mesmos rotulos)
   ou "relato" (so o relato sustenta o rotulo). Serve para evitar
@@ -26,7 +31,7 @@ Regras:
 
 Saida: dados/dataset_v2.csv, uma linha por RAT (rat, lote,
 tem_bobinagem_estator, tem_rolamento, relato_bruto, texto_constatacao,
-origem_da_categoria, qtd_fotos, fotos). "fotos" lista os caminhos separados
+constatacao_especifica, origem_da_categoria, qtd_fotos, fotos). "fotos" lista os caminhos separados
 por "|": relativos a raiz do projeto no lote 1, absolutos no lote 2.
 
 Uso:
@@ -34,6 +39,7 @@ Uso:
 """
 
 import csv
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -65,6 +71,7 @@ BOBINAGEM_ESTATOR = "Bobinagem/Estator"
 ROLAMENTO = "Rolamento"
 CATEGORIAS_DO_DATASET = {BOBINAGEM_ESTATOR, ROLAMENTO}
 SEPARADOR_FOTOS = "|"
+MARCACOES_MANUAIS_QUE_EXCLUEM = ("fora_de_escopo_bomba", "motor_nao_aberto")  # colunas de manifest_categorias.csv
 
 COMBINACOES = ("só Bobinagem/Estator", "só Rolamento", "ambos")
 
@@ -130,8 +137,31 @@ def montar_linha(rat: str, lote: int, caminho_pdf: Path, regras: dict, lexico_mo
         "tem_rolamento": int(ROLAMENTO in detectadas),
         "relato_bruto": relato_bruto,
         "texto_constatacao": uma_linha(clausula_evidencias(constatacao, lexico_motores)),
+        "constatacao_especifica": int(any(m in constatacao for m in lexico_motores["secoes"]["evidencias"])),
         "origem_da_categoria": origem,
     }
+
+
+def caminho_no_disco(caminho: str) -> Path:
+    return Path(caminho) if Path(caminho).is_absolute() else RAIZ / caminho
+
+
+def deduplicar_fotos(linhas: list[dict]) -> int:
+    """Tira as fotos repetidas (mesmo SHA-256), mantendo a primeira ocorrencia no
+    dataset inteiro. Devolve quantas foram removidas."""
+    vistos: set[str] = set()
+    removidas = 0
+    for linha in linhas:
+        unicas = []
+        for caminho in linha["fotos"]:
+            sha = hashlib.sha256(caminho_no_disco(caminho).read_bytes()).hexdigest()
+            if sha in vistos:
+                removidas += 1
+                continue
+            vistos.add(sha)
+            unicas.append(caminho)
+        linha["fotos"] = unicas
+    return removidas
 
 
 def montar_dataset() -> list[dict]:
@@ -139,9 +169,13 @@ def montar_dataset() -> list[dict]:
     lexico_motores = carregar_lexico()
     fitz.TOOLS.mupdf_display_errors(False)
 
-    candidatos = [
-        (str(int(l["rat_numero"])), 1, PDFS_LOTE1_DIR / l["arquivo"]) for l in ler_csv(CATEGORIAS_LOTE1_PATH)
-    ]
+    lote1 = ler_csv(CATEGORIAS_LOTE1_PATH)
+    marcadas = {
+        str(int(l["rat_numero"])): [c for c in MARCACOES_MANUAIS_QUE_EXCLUEM if l[c] == "sim"]
+        for l in lote1
+        if any(l[c] == "sim" for c in MARCACOES_MANUAIS_QUE_EXCLUEM)
+    }
+    candidatos = [(str(int(l["rat_numero"])), 1, PDFS_LOTE1_DIR / l["arquivo"]) for l in lote1]
     candidatos += [(l["rat_numero"], 2, PDFS_LOTE2_DIR / l["arquivo"]) for l in rats_novas_aceitas()]
 
     pastas_lote2 = pastas_fotos_lote2()
@@ -154,12 +188,20 @@ def montar_dataset() -> list[dict]:
         linha = montar_linha(rat, lote, caminho_pdf, regras, lexico_motores)
         if linha is None:
             continue
-        fotos = fotos_lote1(rat) if lote == 1 else fotos_lote2(rat, pastas_lote2)
-        linha["qtd_fotos"] = len(fotos)
-        linha["fotos"] = SEPARADOR_FOTOS.join(fotos)
+        if lote == 1 and rat in marcadas:
+            print(f"  RAT {rat} removida por marcação manual: {', '.join(marcadas[rat])} = sim")
+            continue
+        linha["fotos"] = fotos_lote1(rat) if lote == 1 else fotos_lote2(rat, pastas_lote2)
         linhas.append(linha)
 
+    removidas = deduplicar_fotos(linhas)
+    for linha in linhas:
+        linha["qtd_fotos"] = len(linha["fotos"])
+        linha["fotos"] = SEPARADOR_FOTOS.join(linha["fotos"])
+
     print(f"RATs candidatas: {len(vistos)} | no dataset: {len(linhas)}")
+    print(f"RATs do lote 1 com marcação manual: {len(marcadas)} ({', '.join(sorted(marcadas))})")
+    print(f"Fotos repetidas removidas (SHA-256): {removidas}")
     return linhas
 
 
@@ -178,8 +220,7 @@ def conferir_fotos(linhas: list[dict]) -> tuple[int, int, int]:
         sem_foto += not caminhos
         for caminho in caminhos:
             total += 1
-            arquivo = Path(caminho) if Path(caminho).is_absolute() else RAIZ / caminho
-            inexistentes += not arquivo.is_file()
+            inexistentes += not caminho_no_disco(caminho).is_file()
     return total, inexistentes, sem_foto
 
 
@@ -224,6 +265,7 @@ def main() -> None:
         "tem_rolamento",
         "relato_bruto",
         "texto_constatacao",
+        "constatacao_especifica",
         "origem_da_categoria",
         "qtd_fotos",
         "fotos",
