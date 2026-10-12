@@ -23,6 +23,7 @@ MANIFEST_PATH = RAIZ / "dados" / "manifest.csv"
 LEXICO_PATH = RAIZ / "lexico_motores.json"
 
 MIN_CHARS_TEXTO = 30  # abaixo disso, consideramos que o PDF nao tem camada de texto (escaneado)
+JANELA_NEGACAO_CHARS = 20  # quantos caracteres antes de uma frase positiva de garantia procuramos uma negacao
 
 
 def carregar_lexico() -> dict:
@@ -76,13 +77,27 @@ def normalizar_texto(texto: str) -> str:
     return re.sub(r"\s+", " ", sem_hifen).lower()
 
 
+def _esta_negada(texto_normalizado: str, inicio_frase: int, negacoes: list[str]) -> bool:
+    janela = texto_normalizado[max(0, inicio_frase - JANELA_NEGACAO_CHARS): inicio_frase]
+    return any(re.search(rf"\b{re.escape(negacao)}\b", janela) for negacao in negacoes)
+
+
 def extrair_garantia(texto: str, lexico: dict) -> str:
     texto_normalizado = normalizar_texto(texto)
     if any(frase in texto_normalizado for frase in lexico["garantia"]["negativo"]):
         return "Não"
-    if any(frase in texto_normalizado for frase in lexico["garantia"]["positivo"]):
-        return "Sim"
-    return "Não identificado"
+
+    # Uma frase positiva so vale como "Sim" se nao vier logo depois de uma negacao
+    # ("nao se caracteriza garantia", "nao sera coberto pela garantia").
+    negacoes = lexico["garantia"]["negacoes"]
+    achou_negada = False
+    for frase in lexico["garantia"]["positivo"]:
+        for m in re.finditer(re.escape(frase), texto_normalizado):
+            if not _esta_negada(texto_normalizado, m.start(), negacoes):
+                return "Sim"
+            achou_negada = True
+
+    return "Não" if achou_negada else "Não identificado"
 
 
 def eh_relacionado_a_motor(texto: str, lexico: dict) -> bool:
