@@ -1,0 +1,41 @@
+{
+  "_comentario": "Lexico usado por categorizar_rats.py para sugerir a categoria de falha de cada RAT a partir do relato. Cada termo e uma expressao regular aplicada ao texto em minusculas e sem acento, SEMPRE casada como palavra inteira (limite de palavra nas duas pontas): 'rolamen\\w*' casa 'rolamento' e 'rolamentos', mas nunca 'enrolamento'. A ordem da lista 'categorias' e a precedencia: a primeira categoria com termo encontrado vence, de modo que uma peca especifica (rotor, rolamento, estator, carcaca) vence a queima generica (Bobinagem). Reconstruido a partir dos trechos de evidencia de dados/manifest_categorias.csv (lote 1).",
+
+  "categoria_sem_termo": "Não identificada",
+
+  "categorias": [
+    {
+      "nome": "Rotor",
+      "termos": ["rotor(es)?", "induzidos?"]
+    },
+    {
+      "nome": "Rolamento",
+      "termos": ["rolamen\\w*"]
+    },
+    {
+      "nome": "Estator",
+      "termos": ["estator(es)?"]
+    },
+    {
+      "nome": "Carcaça",
+      "termos": ["carcacas?", "tampas?", "bocal", "bocais"]
+    },
+    {
+      "nome": "Bobinagem",
+      "termos": [
+        "queim\\w*", "bobin\\w*", "rebobin\\w*", "enrolamentos?",
+        "sobrecarga", "sobreaquec\\w*", "superaquec\\w*", "curto",
+        "falta de fase", "isolante", "isolacao"
+      ]
+    },
+    {
+      "_comentario": "Termos de falha reconhecidos, mas fora das cinco categorias fixas.",
+      "nome": "Outra",
+      "termos": [
+        "disjuntor(es)?", "fumaca", "capacitor(es)?", "selos?",
+        "centrifug\\w*", "vazamentos?", "vazando", "platinados?",
+        "chave eletronica"
+      ]
+    }
+  ]
+}
