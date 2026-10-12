@@ -7,12 +7,12 @@
   },
 
   "categorias_motor": {
-    "_comentario": "Categorias fixas de falha do MOTOR. Todas as que casarem entram em categorias_detectadas; mais de uma vira 'Múltiplas'.",
+    "_comentario": "Categorias fixas de falha do MOTOR. Todas as que casarem entram em categorias_detectadas_originais; depois dos agrupamentos, mais de uma vira 'Múltiplas'.",
     "lista": [
       {
         "_comentario": "'rotor' sozinho nao entra aqui: na maioria dos laudos e o impelidor da bomba (ver bomba.rotor_sem_qualificador).",
         "nome": "Rotor",
-        "termos": ["induzidos?", "barras? do rotor", "gaiola"]
+        "termos": ["induzidos?", "barras? do rotor", "gaiola", "rotor do motor"]
       },
       {
         "nome": "Rolamento",
@@ -38,6 +38,13 @@
     ]
   },
 
+  "agrupamentos": {
+    "_comentario": "Categorias detectadas que contam como uma so. Aplicado depois da deteccao e antes de decidir categoria_unica / 'Múltiplas'. Formato: nome do grupo -> categorias que entram nele.",
+    "grupos": {
+      "Bobinagem/Estator": ["Estator", "Bobinagem"]
+    }
+  },
+
   "outra": {
     "_comentario": "Termos de falha reconhecidos, mas fora das categorias fixas. So vale quando nenhuma categoria do motor casou.",
     "nome": "Outra",
@@ -48,22 +55,22 @@
   },
 
   "evidencia_motor": {
-    "_comentario": "Sinais de falha no proprio motor. Com um deles presente, selo/vazamento nao tira a RAT do escopo.",
-    "termos": ["bobin\\w*", "espiras?", "queim\\w*", "curto", "estator(es)?", "induzidos?"]
+    "_comentario": "Sinais de falha no proprio motor. Com um deles presente (ou com qualquer categoria do motor detectada), os termos de bomba sao ignorados e a RAT segue pelas categorias do motor.",
+    "termos": [
+      "bobin\\w*", "espiras?", "queim\\w*", "curto", "estator(es)?", "induzidos?",
+      "rolamen\\w*", "aquec\\w*", "superaquec\\w*", "rotor do motor"
+    ]
   },
 
   "bomba": {
-    "_comentario": "Termos da parte hidraulica (bomba), fora do escopo do projeto.",
-    "sempre": {
-      "_comentario": "Tiram a RAT do escopo independentemente do resto.",
-      "termos": ["tampa de succao", "bocal", "bocais", "flanges?", "tampa da bomba", "voluta", "impelidor(es)?"]
-    },
-    "so_sem_evidencia_motor": {
-      "_comentario": "Selo mecanico e vazamento: so tiram a RAT do escopo quando nao ha nenhum termo de evidencia_motor.",
-      "termos": ["selos?", "face rotativa", "vazamentos?", "vazando"]
-    },
+    "_comentario": "Termos da parte hidraulica (bomba), fora do escopo do projeto. So tiram a RAT do escopo quando NAO ha evidencia de motor.",
+    "termos": [
+      "selos?", "face rotativa", "vazamentos?", "vazando",
+      "tampa de succao", "bocal", "bocais", "flanges?", "tampa da bomba",
+      "voluta", "impelidor(es)?", "impulsor(es)?", "porcas?"
+    ],
     "rotor_sem_qualificador": {
-      "_comentario": "Vale quando a RAT nao tem nenhum termo da categoria Rotor (induzido, barras do rotor, gaiola). Se aparecer na mesma frase que um termo de 'contexto_motor', a RAT fica 'Ambígua' para revisao manual.",
+      "_comentario": "'rotor' conta como termo de bomba quando a RAT nao tem nenhum termo da categoria Rotor. Excecao: na mesma frase que um termo de 'contexto_motor' ele e ambiguo e nao conta; se for o unico indicio (sem evidencia de motor e sem outro termo de bomba), a RAT fica 'Ambígua' para revisao manual.",
       "termos": ["rotor(es)?"],
       "contexto_motor": ["motor(es)?"]
     }

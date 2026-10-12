@@ -8,13 +8,22 @@ reclamado" ou, na falta dele, a analise); quando vem da analise, so a
 clausula "Evidencias:" e considerada, porque "Causas provaveis" e texto padrao.
 
 Cada RAT sai com:
-  - categorias_detectadas: todas as categorias do motor que casaram ("|");
-  - categoria_unica: a categoria, "Múltiplas" se casou mais de uma, "Outra" ou
+  - categorias_detectadas_originais: todas as categorias do motor que casaram ("|");
+  - categorias_detectadas: as mesmas, depois dos agrupamentos do lexico
+    (Estator e Bobinagem contam como "Bobinagem/Estator");
+  - categoria_unica: a categoria, "Múltiplas" se sobrou mais de uma, "Outra" ou
     "Não identificada" se nenhuma casou;
   - fora_de_escopo_bomba: "sim" (falha da bomba, nao do motor), "revisar"
-    ("rotor" na mesma frase que "motor": ambiguo) ou "não";
+    (ambiguo) ou "não";
   - categoria_sugerida: o rotulo final, que junta os dois acima
     (fora_de_escopo_bomba / Ambígua / categoria_unica).
+
+Ordem de decisao:
+  (a) ha evidencia de motor (termo de evidencia_motor ou categoria do motor
+      detectada): vale a categoria do motor e os termos de bomba sao ignorados;
+  (b) nao ha, e ha termo de bomba: fora_de_escopo_bomba;
+  (c) nao ha, e o unico indicio e "rotor" na mesma frase que "motor": Ambígua;
+  (d) caso contrario: Outra / Não identificada.
 
 Trechos de orcamento (lista de pecas com preco) ficam fora da busca.
 
@@ -59,7 +68,7 @@ GRUPOS_AMOSTRADOS = ("Rolamento", MULTIPLAS, FORA_DE_ESCOPO, AMBIGUA)
 SEMENTE_AMOSTRA = 20261012  # fixa, para a amostra ser reproduzivel
 
 ORDEM_TABELA = (
-    "Bobinagem", "Rolamento", "Rotor", "Estator", "Carcaça", MULTIPLAS,
+    "Bobinagem/Estator", "Rolamento", "Rotor", "Carcaça", MULTIPLAS,
     "Outra", FORA_DE_ESCOPO, AMBIGUA, NAO_IDENTIFICADA,
 )
 
@@ -79,14 +88,27 @@ def carregar_regras() -> dict:
     return {
         "orcamento": re.compile("|".join(lexico["marcadores_orcamento"]["termos"])),
         "motor": [(c["nome"], _padrao(c["termos"])) for c in lexico["categorias_motor"]["lista"]],
+        "agrupamentos": {
+            categoria: grupo
+            for grupo, categorias in lexico["agrupamentos"]["grupos"].items()
+            for categoria in categorias
+        },
         "outra": (lexico["outra"]["nome"], _padrao(lexico["outra"]["termos"])),
         "evidencia_motor": _padrao(lexico["evidencia_motor"]["termos"]),
-        "bomba_sempre": _padrao(bomba["sempre"]["termos"]),
-        "bomba_condicional": _padrao(bomba["so_sem_evidencia_motor"]["termos"]),
+        "bomba": _padrao(bomba["termos"]),
         "rotor": _padrao(bomba["rotor_sem_qualificador"]["termos"]),
         "rotor_contexto_motor": _padrao(bomba["rotor_sem_qualificador"]["contexto_motor"]),
         "categoria_rotor": "Rotor",
     }
+
+
+def agrupar(categorias: list[str], agrupamentos: dict[str, str]) -> list[str]:
+    agrupadas: list[str] = []
+    for categoria in categorias:
+        grupo = agrupamentos.get(categoria, categoria)
+        if grupo not in agrupadas:
+            agrupadas.append(grupo)
+    return agrupadas
 
 
 def sem_acento(texto: str) -> str:
@@ -117,13 +139,17 @@ def apagar_orcamento(busca: str, marcador: re.Pattern) -> str:
     return busca
 
 
-def _rotor_ambiguo(busca: str, regras: dict) -> re.Match | None:
-    """'rotor' na mesma frase que 'motor': pode ser o rotor do motor ou o da bomba."""
+def _rotores(busca: str, regras: dict) -> tuple[list[re.Match], list[re.Match]]:
+    """Separa as mencoes a 'rotor' em (da bomba, ambiguas). Ambigua e a que esta na
+    mesma frase que 'motor': pode ser o rotor do motor ou o da bomba."""
+    da_bomba, ambiguas = [], []
     for inicio, fim in _pedacos(busca, SEPARADOR_FRASE):
-        m = regras["rotor"].search(busca, inicio, fim)
-        if m and regras["rotor_contexto_motor"].search(busca, inicio, fim):
-            return m
-    return None
+        achados = list(regras["rotor"].finditer(busca, inicio, fim))
+        if regras["rotor_contexto_motor"].search(busca, inicio, fim):
+            ambiguas += achados
+        else:
+            da_bomba += achados
+    return da_bomba, ambiguas
 
 
 def categorizar(relato: str, regras: dict, lexico_motores: dict) -> dict:
@@ -133,7 +159,8 @@ def categorizar(relato: str, regras: dict, lexico_motores: dict) -> dict:
     busca = apagar_orcamento(busca, regras["orcamento"])
 
     detectadas = [(nome, m) for nome, padrao in regras["motor"] if (m := padrao.search(busca))]
-    nomes = [nome for nome, _ in detectadas]
+    originais = [nome for nome, _ in detectadas]
+    nomes = agrupar(originais, regras["agrupamentos"])
 
     if len(nomes) > 1:
         categoria_unica = MULTIPLAS
@@ -145,30 +172,24 @@ def categorizar(relato: str, regras: dict, lexico_motores: dict) -> dict:
         categoria_unica = NAO_IDENTIFICADA
 
     # --- escopo: motor x bomba ---
-    termos_bomba = sorted({m.group(0) for m in regras["bomba_sempre"].finditer(busca)})
-    m_bomba = regras["bomba_sempre"].search(busca)
-    m_ambiguo = None
+    m_evidencia = detectadas[0][1] if detectadas else regras["evidencia_motor"].search(busca)
 
-    if regras["categoria_rotor"] not in nomes:  # sem induzido/barras/gaiola, "rotor" e o da bomba
-        m_rotor = regras["rotor"].search(busca)
-        if m_rotor:
-            termos_bomba.append(m_rotor.group(0))
-            m_ambiguo = _rotor_ambiguo(busca, regras)
-            m_bomba = m_bomba or m_rotor
+    bomba = list(regras["bomba"].finditer(busca))
+    ambiguos: list[re.Match] = []
+    if regras["categoria_rotor"] not in originais:  # sem induzido/barras/gaiola, "rotor" e o da bomba
+        rotores_bomba, ambiguos = _rotores(busca, regras)
+        bomba += rotores_bomba
+    bomba.sort(key=lambda m: m.start())
+    termos_bomba = sorted({m.group(0) for m in bomba + ambiguos})
 
-    m_condicional = regras["bomba_condicional"].search(busca)
-    if m_condicional:
-        termos_bomba += sorted({m.group(0) for m in regras["bomba_condicional"].finditer(busca)})
-        if not regras["evidencia_motor"].search(busca):
-            m_bomba = m_bomba or m_condicional
-
-    if m_ambiguo:
-        fora, sugerida, m_trecho = "revisar", AMBIGUA, m_ambiguo
-    elif m_bomba:
-        fora, sugerida, m_trecho = "sim", FORA_DE_ESCOPO, m_bomba
+    if m_evidencia:
+        fora, sugerida, m_trecho = "não", categoria_unica, m_evidencia
+    elif bomba:
+        fora, sugerida, m_trecho = "sim", FORA_DE_ESCOPO, bomba[0]
+    elif ambiguos:
+        fora, sugerida, m_trecho = "revisar", AMBIGUA, ambiguos[0]
     else:
-        fora, sugerida = "não", categoria_unica
-        m_trecho = detectadas[0][1] if detectadas else regras["outra"][1].search(busca)
+        fora, sugerida, m_trecho = "não", categoria_unica, regras["outra"][1].search(busca)
 
     inicio = 0
     if m_trecho:
@@ -176,6 +197,7 @@ def categorizar(relato: str, regras: dict, lexico_motores: dict) -> dict:
     return {
         "categoria_sugerida": sugerida,
         "categorias_detectadas": "|".join(nomes),
+        "categorias_detectadas_originais": "|".join(originais),
         "categoria_unica": categoria_unica,
         "fora_de_escopo_bomba": fora,
         "termos_bomba": "|".join(termos_bomba),
@@ -209,7 +231,8 @@ def rodar_lote1(regras: dict, lexico_motores: dict) -> list[dict]:
     for antiga in ler_csv(CATEGORIAS_LOTE1_PATH):
         nova = categorizar_pdf(PDFS_LOTE1_DIR / antiga["arquivo"], regras, lexico_motores)
         nova["rat_numero"] = antiga["rat_numero"]
-        nova["categoria_antiga"] = antiga["categoria_final"]
+        # o manifest antigo nao conhece os agrupamentos; aplica para comparar na mesma base
+        nova["categoria_antiga"] = regras["agrupamentos"].get(antiga["categoria_final"], antiga["categoria_final"])
         linhas.append(nova)
 
     divergencias = [l for l in linhas if l["categoria_sugerida"] != l["categoria_antiga"]]
@@ -249,6 +272,7 @@ def rodar_lote2(regras: dict, lexico_motores: dict) -> list[dict]:
         "arquivo",
         "categoria_sugerida",
         "categorias_detectadas",
+        "categorias_detectadas_originais",
         "categoria_unica",
         "fora_de_escopo_bomba",
         "termos_bomba",
