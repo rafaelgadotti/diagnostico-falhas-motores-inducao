@@ -1,41 +1,71 @@
 {
-  "_comentario": "Lexico usado por categorizar_rats.py para sugerir a categoria de falha de cada RAT a partir do relato. Cada termo e uma expressao regular aplicada ao texto em minusculas e sem acento, SEMPRE casada como palavra inteira (limite de palavra nas duas pontas): 'rolamen\\w*' casa 'rolamento' e 'rolamentos', mas nunca 'enrolamento'. A ordem da lista 'categorias' e a precedencia: a primeira categoria com termo encontrado vence, de modo que uma peca especifica (rotor, rolamento, estator, carcaca) vence a queima generica (Bobinagem). Reconstruido a partir dos trechos de evidencia de dados/manifest_categorias.csv (lote 1).",
+  "_comentario": "Lexico usado por categorizar_rats.py para sugerir a categoria de falha de cada RAT a partir do relato. Cada termo e uma expressao regular aplicada ao texto em minusculas e sem acento, SEMPRE casada como palavra inteira (limite de palavra nas duas pontas): 'rolamen\\w*' casa 'rolamento' e 'rolamentos', mas nunca 'enrolamento'. Reconstruido a partir dos trechos de evidencia de dados/manifest_categorias.csv (lote 1) e revisado com amostras do lote 2.",
 
-  "categoria_sem_termo": "Não identificada",
+  "marcadores_orcamento": {
+    "_comentario": "Trecho (entre virgulas ou pontos) que contenha um destes marcadores e lista de pecas com preco e fica fora da busca de palavras-chave.",
+    "termos": ["r\\$"]
+  },
 
-  "categorias": [
-    {
-      "nome": "Rotor",
-      "termos": ["rotor(es)?", "induzidos?"]
+  "categorias_motor": {
+    "_comentario": "Categorias fixas de falha do MOTOR. Todas as que casarem entram em categorias_detectadas; mais de uma vira 'Múltiplas'.",
+    "lista": [
+      {
+        "_comentario": "'rotor' sozinho nao entra aqui: na maioria dos laudos e o impelidor da bomba (ver bomba.rotor_sem_qualificador).",
+        "nome": "Rotor",
+        "termos": ["induzidos?", "barras? do rotor", "gaiola"]
+      },
+      {
+        "nome": "Rolamento",
+        "termos": ["rolamen\\w*"]
+      },
+      {
+        "nome": "Estator",
+        "termos": ["estator(es)?"]
+      },
+      {
+        "_comentario": "So tampas e carcaca do motor. 'carcaca' sozinha nao conta (ex.: 'fuga de corrente para a carcaca').",
+        "nome": "Carcaça",
+        "termos": ["tampa traseira", "tampa dianteira", "tampa do motor", "carcaca do motor"]
+      },
+      {
+        "nome": "Bobinagem",
+        "termos": [
+          "queim\\w*", "bobin\\w*", "rebobin\\w*", "enrolamentos?",
+          "sobrecarga", "sobreaquec\\w*", "superaquec\\w*", "curto",
+          "falta de fase", "isolante", "isolacao"
+        ]
+      }
+    ]
+  },
+
+  "outra": {
+    "_comentario": "Termos de falha reconhecidos, mas fora das categorias fixas. So vale quando nenhuma categoria do motor casou.",
+    "nome": "Outra",
+    "termos": [
+      "disjuntor(es)?", "fumaca", "capacitor(es)?", "centrifug\\w*",
+      "platinados?", "chave eletronica"
+    ]
+  },
+
+  "evidencia_motor": {
+    "_comentario": "Sinais de falha no proprio motor. Com um deles presente, selo/vazamento nao tira a RAT do escopo.",
+    "termos": ["bobin\\w*", "espiras?", "queim\\w*", "curto", "estator(es)?", "induzidos?"]
+  },
+
+  "bomba": {
+    "_comentario": "Termos da parte hidraulica (bomba), fora do escopo do projeto.",
+    "sempre": {
+      "_comentario": "Tiram a RAT do escopo independentemente do resto.",
+      "termos": ["tampa de succao", "bocal", "bocais", "flanges?", "tampa da bomba", "voluta", "impelidor(es)?"]
     },
-    {
-      "nome": "Rolamento",
-      "termos": ["rolamen\\w*"]
+    "so_sem_evidencia_motor": {
+      "_comentario": "Selo mecanico e vazamento: so tiram a RAT do escopo quando nao ha nenhum termo de evidencia_motor.",
+      "termos": ["selos?", "face rotativa", "vazamentos?", "vazando"]
     },
-    {
-      "nome": "Estator",
-      "termos": ["estator(es)?"]
-    },
-    {
-      "nome": "Carcaça",
-      "termos": ["carcacas?", "tampas?", "bocal", "bocais"]
-    },
-    {
-      "nome": "Bobinagem",
-      "termos": [
-        "queim\\w*", "bobin\\w*", "rebobin\\w*", "enrolamentos?",
-        "sobrecarga", "sobreaquec\\w*", "superaquec\\w*", "curto",
-        "falta de fase", "isolante", "isolacao"
-      ]
-    },
-    {
-      "_comentario": "Termos de falha reconhecidos, mas fora das cinco categorias fixas.",
-      "nome": "Outra",
-      "termos": [
-        "disjuntor(es)?", "fumaca", "capacitor(es)?", "selos?",
-        "centrifug\\w*", "vazamentos?", "vazando", "platinados?",
-        "chave eletronica"
-      ]
+    "rotor_sem_qualificador": {
+      "_comentario": "Vale quando a RAT nao tem nenhum termo da categoria Rotor (induzido, barras do rotor, gaiola). Se aparecer na mesma frase que um termo de 'contexto_motor', a RAT fica 'Ambígua' para revisao manual.",
+      "termos": ["rotor(es)?"],
+      "contexto_motor": ["motor(es)?"]
     }
-  ]
+  }
 }
