@@ -1,0 +1,7 @@
+{
+  "_comentario": "Marcadores de frase hipotetica usados por backend/ml/medir_hipoteticas.py. Os paragrafos-modelo dos laudos citam falhas que PODEM acontecer ('podendo degradar o isolamento do bobinado', 'em alguns casos danificando os rolamentos'); uma frase que contenha um destes marcadores e descartada antes do casamento das palavras-chave. Cada marcador e casado como palavra inteira, no texto em minusculas e sem acento.",
+  "marcadores": [
+    "podendo", "pode", "podem", "podera", "em alguns casos",
+    "possivel", "possivelmente", "caso"
+  ]
+}
