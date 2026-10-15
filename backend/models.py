@@ -1,7 +1,16 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, String, Text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
@@ -55,20 +64,32 @@ class Usuario(Base):
 
 class Motor(Base):
     __tablename__ = "motores"
+    __table_args__ = (
+        # Linhas com um dos dois nulos (motores antigos) não conflitam no Postgres.
+        UniqueConstraint(
+            "codigo_produto_famac",
+            "numero_op",
+            name="uq_motores_codigo_produto_numero_op",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    numero_serie: Mapped[str] = mapped_column(String(80), unique=True)
-    # Nullable no banco por causa dos motores legados; a obrigatoriedade em
-    # cadastros novos fica no schema MotorCreate.
+    # Identificação atual: código da bomba (NNNN.NNNN) + número da OP.
+    codigo_produto_famac: Mapped[str | None] = mapped_column(String(9), nullable=True)
+    numero_op: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Campos legados: nullable porque deixaram de ser obrigatórios.
+    numero_serie: Mapped[str | None] = mapped_column(
+        String(80), unique=True, nullable=True
+    )
     codigo_interno_famac: Mapped[str | None] = mapped_column(
         String(80), unique=True, nullable=True
     )
     codigo_sap_weg: Mapped[str | None] = mapped_column(
         String(80), unique=True, nullable=True
     )
-    modelo: Mapped[str] = mapped_column(String(120))
-    fabricante: Mapped[str] = mapped_column(String(120))
-    potencia_cv: Mapped[float] = mapped_column(Float)
+    modelo: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    fabricante: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    potencia_cv: Mapped[float | None] = mapped_column(Float, nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

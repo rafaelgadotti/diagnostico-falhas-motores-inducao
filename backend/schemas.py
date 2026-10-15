@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from typing import Annotated
 
@@ -9,32 +10,83 @@ from models import CategoriaFalha, PerfilUsuario, StatusOcorrencia, TipoEvidenci
 TextoObrigatorio = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
+_CODIGO_BOMBA = re.compile(r"(\d{4})\.?(\d{4})")
+_NUMERO_OP = re.compile(r"\d{1,10}")
+
+MSG_CODIGO_BOMBA = "O código da bomba tem 8 dígitos, ex.: 4121.1006."
+MSG_NUMERO_OP = "A OP deve ter só números, ex.: 142295."
+
+
+def normalizar_codigo_produto(valor: str) -> str:
+    """Aceita 41211006 ou 4121.1006 e devolve 'NNNN.NNNN'; ValueError caso contrário."""
+    achado = _CODIGO_BOMBA.fullmatch(str(valor).strip())
+    if achado is None:
+        raise ValueError(MSG_CODIGO_BOMBA)
+    return f"{achado.group(1)}.{achado.group(2)}"
+
+
+def normalizar_numero_op(valor: str) -> str:
+    """Tira espaços das pontas e exige 1 a 10 dígitos; ValueError caso contrário."""
+    limpo = str(valor).strip()
+    if _NUMERO_OP.fullmatch(limpo) is None:
+        raise ValueError(MSG_NUMERO_OP)
+    return limpo
+
+
 class MotorCreate(BaseModel):
-    numero_serie: TextoObrigatorio
-    codigo_interno_famac: TextoObrigatorio
+    codigo_produto_famac: str
+    numero_op: str
+    numero_serie: str | None = None
+    codigo_interno_famac: str | None = None
     codigo_sap_weg: str | None = None
-    modelo: str
-    fabricante: str
-    potencia_cv: float
+    modelo: str | None = None
+    fabricante: str | None = None
+    potencia_cv: float | None = None
 
-    @field_validator("codigo_sap_weg")
+    @field_validator("codigo_produto_famac")
     @classmethod
-    def sap_vazio_vira_none(cls, valor: str | None) -> str | None:
-        # "" violaria o unique no segundo motor sem código SAP.
-        if valor is None:
+    def _valida_codigo_produto(cls, valor: str) -> str:
+        return normalizar_codigo_produto(valor)
+
+    @field_validator("numero_op")
+    @classmethod
+    def _valida_numero_op(cls, valor: str) -> str:
+        return normalizar_numero_op(valor)
+
+    @field_validator(
+        "numero_serie",
+        "codigo_interno_famac",
+        "codigo_sap_weg",
+        "modelo",
+        "fabricante",
+        mode="before",
+    )
+    @classmethod
+    def _vazio_vira_none(cls, valor):
+        # "" violaria os unique no segundo motor sem o campo.
+        if isinstance(valor, str):
+            return valor.strip() or None
+        return valor
+
+    @field_validator("potencia_cv", mode="before")
+    @classmethod
+    def _potencia_vazia_vira_none(cls, valor):
+        if isinstance(valor, str) and not valor.strip():
             return None
-        return valor.strip() or None
+        return valor
 
 
-# Não herda de MotorCreate: motores legados têm os códigos nulos no banco.
+# Não herda de MotorCreate: motores antigos têm vários campos nulos no banco.
 class MotorRead(BaseModel):
     id: int
-    numero_serie: str
+    codigo_produto_famac: str | None
+    numero_op: str | None
+    numero_serie: str | None
     codigo_interno_famac: str | None
     codigo_sap_weg: str | None
-    modelo: str
-    fabricante: str
-    potencia_cv: float
+    modelo: str | None
+    fabricante: str | None
+    potencia_cv: float | None
 
     class Config:
         from_attributes = True

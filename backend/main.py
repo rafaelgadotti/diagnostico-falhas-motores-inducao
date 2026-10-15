@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -23,6 +23,8 @@ from schemas import (
     TokenResponse,
     UsuarioCreate,
     UsuarioRead,
+    normalizar_codigo_produto,
+    normalizar_numero_op,
 )
 from security import (
     criar_access_token,
@@ -52,8 +54,8 @@ EXTENSAO_VALIDA = re.compile(r"\.[a-z0-9]{1,10}")
 
 app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
 
-exigir_tecnico_ou_admin = exigir_perfil(
-    models.PerfilUsuario.tecnico, models.PerfilUsuario.admin
+exigir_analista_ou_admin = exigir_perfil(
+    models.PerfilUsuario.analista, models.PerfilUsuario.admin
 )
 
 
@@ -61,6 +63,8 @@ exigir_tecnico_ou_admin = exigir_perfil(
 def status():
     return {"status": "ok"}
 
+
+CONSTRAINT_PAR_MOTOR = "uq_motores_codigo_produto_numero_op"
 
 CAMPOS_UNICOS_MOTOR = {
     "motores_numero_serie_key": ("numero_serie", "número de série"),
@@ -73,7 +77,7 @@ CAMPOS_UNICOS_MOTOR = {
 def criar_motor(
     motor: MotorCreate,
     db: Session = Depends(get_db),
-    _usuario: models.Usuario = Depends(exigir_tecnico_ou_admin),
+    _usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
     novo_motor = models.Motor(**motor.model_dump())
     db.add(novo_motor)
@@ -82,6 +86,14 @@ def criar_motor(
     except IntegrityError as erro:
         db.rollback()
         constraint = getattr(getattr(erro.orig, "diag", None), "constraint_name", None)
+        if constraint == CONSTRAINT_PAR_MOTOR:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "campo": "numero_op",
+                    "mensagem": "Já existe um motor com este código de bomba e esta OP.",
+                },
+            )
         if constraint not in CAMPOS_UNICOS_MOTOR:
             raise
         campo, rotulo = CAMPOS_UNICOS_MOTOR[constraint]
@@ -107,30 +119,22 @@ def listar_motores(
 
 @app.get("/motores/buscar", response_model=MotorRead)
 def buscar_motor(
-    numero_serie: str | None = None,
-    codigo_interno_famac: str | None = None,
-    codigo_sap_weg: str | None = None,
+    codigo_produto_famac: str,
+    numero_op: str,
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
-    filtros = [
-        (models.Motor.numero_serie, numero_serie),
-        (models.Motor.codigo_interno_famac, codigo_interno_famac),
-        (models.Motor.codigo_sap_weg, codigo_sap_weg),
-    ]
-    condicoes = [
-        coluna == valor.strip()
-        for coluna, valor in filtros
-        if valor is not None and valor.strip()
-    ]
-    if not condicoes:
-        raise HTTPException(
-            status_code=400,
-            detail="Informe ao menos um parâmetro: numero_serie, codigo_interno_famac ou codigo_sap_weg.",
-        )
+    try:
+        codigo = normalizar_codigo_produto(codigo_produto_famac)
+        op = normalizar_numero_op(numero_op)
+    except ValueError as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
 
     motor = db.scalar(
-        select(models.Motor).where(or_(*condicoes)).order_by(models.Motor.id).limit(1)
+        select(models.Motor).where(
+            models.Motor.codigo_produto_famac == codigo,
+            models.Motor.numero_op == op,
+        )
     )
     if motor is None:
         raise HTTPException(status_code=404, detail="Motor não encontrado")
@@ -172,7 +176,7 @@ def login(dados: LoginRequest, db: Session = Depends(get_db)):
 def criar_ocorrencia(
     ocorrencia: OcorrenciaCreate,
     db: Session = Depends(get_db),
-    usuario_atual: models.Usuario = Depends(exigir_tecnico_ou_admin),
+    usuario_atual: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
     motor = db.get(models.Motor, ocorrencia.motor_id)
     if motor is None:
@@ -212,7 +216,7 @@ def enviar_evidencia(
     arquivo: UploadFile = File(...),
     tipo: models.TipoEvidencia = Form(...),
     db: Session = Depends(get_db),
-    _usuario: models.Usuario = Depends(exigir_tecnico_ou_admin),
+    _usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
     if db.get(models.Ocorrencia, ocorrencia_id) is None:
         raise HTTPException(status_code=404, detail="Ocorrência não encontrada")
