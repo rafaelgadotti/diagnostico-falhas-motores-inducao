@@ -24,3 +24,17 @@ joblib==1.6.0
 pillow==12.3.0
 pymupdf==1.28.2
 openpyxl==3.1.5
+
+# --- OCR da etiqueta (experimento backend/ml/ocr_etiqueta_*.py) ---
+# Instalado SEM --upgrade; torch/torchvision acima ficaram inalterados.
+# Cache dos modelos: D:\diagnostico-motores-dados\cache_ocr
+easyocr==1.7.2
+opencv-python-headless==5.0.0.93
+scikit-image==0.26.0
+shapely==2.2.0
+pyclipper==1.4.0
+python-bidi==0.6.11
+imageio==2.38.1
+tifffile==2026.9.20
+lazy-loader==0.6
+ninja==1.13.2
