@@ -12,12 +12,14 @@ export type PerfilUsuario = "tecnico" | "analista" | "admin"
 
 export interface Motor {
   id: number
-  numero_serie: string
+  codigo_produto_famac: string | null
+  numero_op: string | null
+  numero_serie: string | null
   codigo_interno_famac: string | null
   codigo_sap_weg: string | null
-  modelo: string
-  fabricante: string
-  potencia_cv: number
+  modelo: string | null
+  fabricante: string | null
+  potencia_cv: number | null
 }
 
 export interface Tecnico {
@@ -95,6 +97,91 @@ export async function apiFetch(path: string, options?: RequestInit): Promise<Res
   const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers })
   if (response.status === 401) return encerrarSessao()
   return response
+}
+
+// Erro de resposta da API, com o corpo já lido (detail pode ser string ou objeto).
+export class ApiError extends Error {
+  status: number
+  detail: unknown
+
+  constructor(status: number, detail: unknown) {
+    super(typeof detail === "string" ? detail : `A API respondeu com status ${status}`)
+    this.status = status
+    this.detail = detail
+  }
+}
+
+async function erroDaResposta(response: Response): Promise<ApiError> {
+  const corpo = await response.json().catch(() => null)
+  return new ApiError(response.status, corpo?.detail ?? null)
+}
+
+export interface MotorNovo {
+  codigo_produto_famac: string
+  numero_op: string
+  numero_serie?: string | null
+  codigo_interno_famac?: string | null
+  codigo_sap_weg?: string | null
+  modelo?: string | null
+  fabricante?: string | null
+  potencia_cv?: number | null
+}
+
+// Devolve null quando não existe motor com esse par (404).
+export async function buscarMotor(
+  codigoProdutoFamac: string,
+  numeroOp: string
+): Promise<Motor | null> {
+  const params = new URLSearchParams({
+    codigo_produto_famac: codigoProdutoFamac,
+    numero_op: numeroOp,
+  })
+  const response = await apiFetch(`/motores/buscar?${params}`)
+  if (response.status === 404) return null
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+// 409 (duplicado) vem como ApiError com detail { campo, mensagem }.
+export async function criarMotor(dados: MotorNovo): Promise<Motor> {
+  const response = await apiFetch("/motores", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export async function criarOcorrencia(dados: {
+  motor_id: number
+  cliente_nome: string
+  relato_tecnico: string
+}): Promise<Ocorrencia> {
+  const response = await apiFetch("/ocorrencias", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+// Sem Content-Type manual: o navegador define o multipart com o boundary.
+export async function enviarEvidencia(
+  ocorrenciaId: number,
+  arquivo: File,
+  tipo: TipoEvidencia
+): Promise<Evidencia> {
+  const form = new FormData()
+  form.append("arquivo", arquivo)
+  form.append("tipo", tipo)
+  const response = await apiFetch(`/ocorrencias/${ocorrenciaId}/evidencias`, {
+    method: "POST",
+    body: form,
+  })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
 }
 
 export async function getOcorrencias(): Promise<Ocorrencia[]> {

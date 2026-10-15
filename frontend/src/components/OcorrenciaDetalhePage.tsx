@@ -27,7 +27,12 @@ import {
   type OcorrenciaDetalhe,
   type TipoFalha,
 } from "@/lib/api"
-import { codigoOcorrencia, formatarData, statusConfig } from "@/lib/ocorrencias"
+import {
+  codigoOcorrencia,
+  formatarData,
+  statusConfig,
+  tituloMotor,
+} from "@/lib/ocorrencias"
 import { cn, iniciais } from "@/lib/utils"
 
 const categoriaLabels: Record<CategoriaFalha, string> = {
@@ -299,7 +304,7 @@ function Cabecalho({ ocorrencia: o }: { ocorrencia: OcorrenciaDetalhe }) {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl leading-tight font-bold tracking-tight">
           {o.cliente_nome}
-          <span className="text-muted-foreground"> · {o.motor.modelo}</span>
+          <span className="text-muted-foreground"> · {tituloMotor(o.motor)}</span>
         </h1>
         <Badge
           variant="outline"
@@ -345,13 +350,23 @@ function MotorEtiqueta({
     .filter((e) => e.tipo === "etiqueta_motor")
     .sort((a, b) => b.enviado_em.localeCompare(a.enviado_em))[0]
 
+  const m = o.motor
+  // Código da bomba e OP sempre aparecem; os demais só quando têm valor.
+  const opcionais: [string, string | null][] = [
+    ["Nº de série", m.numero_serie],
+    ["Modelo", m.modelo],
+    ["Fabricante", m.fabricante],
+    [
+      "Potência",
+      m.potencia_cv === null ? null : `${m.potencia_cv.toLocaleString("pt-BR")} cv`,
+    ],
+    ["Cód. interno FAMAC", m.codigo_interno_famac],
+    ["Cód. SAP WEG", m.codigo_sap_weg],
+  ]
   const dados: [string, string][] = [
-    ["Nº de série", o.motor.numero_serie],
-    ["Cód. interno FAMAC", o.motor.codigo_interno_famac ?? "—"],
-    ["Cód. SAP WEG", o.motor.codigo_sap_weg ?? "—"],
-    ["Modelo", o.motor.modelo],
-    ["Fabricante", o.motor.fabricante],
-    ["Potência", `${o.motor.potencia_cv.toLocaleString("pt-BR")} cv`],
+    ["Código da bomba", m.codigo_produto_famac || "—"],
+    ["Nº da OP", m.numero_op || "—"],
+    ...opcionais.filter((par): par is [string, string] => !!par[1]),
   ]
 
   return (

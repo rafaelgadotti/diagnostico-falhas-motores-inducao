@@ -30,12 +30,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { getOcorrencias, type Ocorrencia, type StatusOcorrencia } from "@/lib/api"
+import {
+  getOcorrencias,
+  type Ocorrencia,
+  type PerfilUsuario,
+  type StatusOcorrencia,
+} from "@/lib/api"
+import { podeEscrever } from "@/lib/perfis"
 import {
   codigoOcorrencia,
   formatarData,
   parseDataUtc,
   statusConfig,
+  subtituloMotor,
+  tituloMotor,
 } from "@/lib/ocorrencias"
 import { cn, iniciais } from "@/lib/utils"
 
@@ -67,12 +75,18 @@ function normalizar(texto: string): string {
     .toLowerCase()
 }
 
+// Para o código da bomba: 41211006 e 4121.1006 devem achar o mesmo motor.
+function semPontuacao(texto: string): string {
+  return texto.replace(/[.\s]/g, "")
+}
+
 type Carga =
   | { estado: "carregando" }
   | { estado: "erro" }
   | { estado: "pronto"; ocorrencias: Ocorrencia[] }
 
-export function OcorrenciasPage() {
+export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
+  const navigate = useNavigate()
   const [carga, setCarga] = useState<Carga>({ estado: "carregando" })
   const [tentativa, setTentativa] = useState(0)
   const [busca, setBusca] = useState("")
@@ -123,9 +137,21 @@ export function OcorrenciasPage() {
     return ocorrencias.filter((o) => {
       if (filtro !== "todos" && o.status !== filtro) return false
       if (!termo) return true
-      return [o.cliente_nome, o.motor.modelo, o.motor.numero_serie].some((campo) =>
-        normalizar(campo).includes(termo)
-      )
+      const m = o.motor
+      const termoSemPonto = semPontuacao(termo)
+      return [
+        o.cliente_nome,
+        m.modelo,
+        m.numero_serie,
+        m.codigo_produto_famac,
+        m.numero_op,
+      ].some((campo) => {
+        const alvo = normalizar(campo ?? "")
+        return (
+          alvo.includes(termo) ||
+          (termoSemPonto !== "" && semPontuacao(alvo).includes(termoSemPonto))
+        )
+      })
     })
   }, [ocorrencias, busca, filtro])
 
@@ -148,13 +174,15 @@ export function OcorrenciasPage() {
             carregando && <Skeleton className="mt-1.5 h-3 w-32" />
           )}
         </div>
-        <Button
-          className="h-8.5 gap-2 px-3.5 text-xs font-semibold"
-          onClick={() => alert("Nova ocorrência: funcionalidade em desenvolvimento.")}
-        >
-          <Plus className="size-4" />
-          Nova ocorrência
-        </Button>
+        {podeEscrever(perfil) && (
+          <Button
+            className="h-8.5 gap-2 px-3.5 text-xs font-semibold"
+            onClick={() => navigate("/ocorrencias/nova")}
+          >
+            <Plus className="size-4" />
+            Nova ocorrência
+          </Button>
+        )}
       </header>
 
       <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
@@ -215,7 +243,7 @@ export function OcorrenciasPage() {
           <Input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por cliente ou motor..."
+            placeholder="Buscar por cliente, código da bomba ou OP..."
             aria-label="Buscar por cliente ou motor"
             className="h-8.5 rounded-lg bg-card pl-9 text-[13px]"
           />
@@ -404,9 +432,9 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
         </div>
       </TableCell>
       <TableCell className="px-4 py-3.25 first:pl-5 last:pr-5">
-        <div className="text-xs font-semibold">{o.motor.modelo}</div>
+        <div className="text-xs font-semibold">{tituloMotor(o.motor)}</div>
         <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-          {o.motor.numero_serie}
+          {subtituloMotor(o.motor)}
         </div>
       </TableCell>
       <TableCell className="px-4 py-3.25 first:pl-5 last:pr-5">

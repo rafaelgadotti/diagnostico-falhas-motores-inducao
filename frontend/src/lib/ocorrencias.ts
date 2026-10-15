@@ -1,4 +1,4 @@
-import type { StatusOcorrencia } from "@/lib/api"
+import type { Motor, StatusOcorrencia } from "@/lib/api"
 
 export const statusConfig: Record<
   StatusOcorrencia,
@@ -42,4 +42,18 @@ export function formatarData(iso: string): string {
 
 export function codigoOcorrencia(id: number): string {
   return `OC-${String(id).padStart(4, "0")}`
+}
+
+// Motores novos são identificados por código da bomba + OP; os antigos podem
+// ter só modelo/série. Todos esses campos podem ser null.
+// Principal: código da bomba (ou modelo, nos antigos). Secundário: "OP 142295"
+// ou, sem OP, a série. Nunca repete o texto principal.
+export function tituloMotor(m: Motor): string {
+  return m.codigo_produto_famac || m.modelo || m.numero_serie || "Motor sem identificação"
+}
+
+export function subtituloMotor(m: Motor): string {
+  if (m.numero_op) return `OP ${m.numero_op}`
+  if (m.numero_serie && m.numero_serie !== tituloMotor(m)) return m.numero_serie
+  return "—"
 }
