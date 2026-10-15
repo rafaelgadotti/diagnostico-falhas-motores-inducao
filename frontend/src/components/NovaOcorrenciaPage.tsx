@@ -1,11 +1,414 @@
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
-import { ArrowLeft } from "lucide-react"
+import {
+  ArrowLeft,
+  CircleCheck,
+  CircleX,
+  ImagePlus,
+  Info,
+  LoaderCircle,
+  Search,
+  TriangleAlert,
+  X,
+} from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  ApiError,
+  buscarMotor,
+  criarMotor,
+  criarOcorrencia,
+  enviarEvidencia,
+  type Motor,
+  type TipoEvidencia,
+} from "@/lib/api"
+import {
+  normalizarCodigoBomba,
+  normalizarNumeroOp,
+  validarImagem,
+} from "@/lib/motor"
+import { cn } from "@/lib/utils"
 
-// Placeholder: a rota existe, o formulário ainda não.
+const rotuloClasse =
+  "text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
+
+// Mesmo padrão claro/escuro dos badges de status.
+const avisoClasses = {
+  erro: "border-red-500/30 bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300",
+  sucesso:
+    "border-emerald-600/30 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300",
+  aviso:
+    "border-amber-500/40 bg-amber-50 text-amber-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300",
+  info: "border-blue-600/30 bg-blue-50 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300",
+}
+
+const textoErroClasse = "text-xs text-red-700 dark:text-red-400"
+
+type StatusArquivo = "pendente" | "enviando" | "enviada" | "falhou"
+
+interface Arquivo {
+  id: number
+  file: File
+  url: string
+  status: StatusArquivo
+  erro?: string
+}
+
+type Verificacao =
+  | { estado: "nenhuma" }
+  | { estado: "verificando" }
+  | { estado: "erro"; mensagem: string }
+  | { estado: "achou"; motor: Motor }
+  | { estado: "novo" }
+
+function mensagemDeErro(erro: unknown): string {
+  if (erro instanceof ApiError) {
+    const d = erro.detail
+    if (typeof d === "string") return d
+    if (Array.isArray(d) && d.length > 0 && typeof d[0]?.msg === "string") {
+      return String(d[0].msg).replace(/^Value error, /, "")
+    }
+    if (d && typeof d === "object" && "mensagem" in d) {
+      return String((d as { mensagem: unknown }).mensagem)
+    }
+    if (erro.status === 403) return "Seu perfil não tem permissão para esta ação."
+    return `O servidor respondeu com erro ${erro.status}.`
+  }
+  return "Não foi possível conectar ao servidor. Verifique sua conexão."
+}
+
+function Aviso({
+  tipo,
+  children,
+  className,
+}: {
+  tipo: keyof typeof avisoClasses
+  children: ReactNode
+  className?: string
+}) {
+  const Icone =
+    tipo === "sucesso" ? CircleCheck : tipo === "info" ? Info : TriangleAlert
+  return (
+    <div
+      role={tipo === "erro" ? "alert" : "status"}
+      className={cn(
+        "flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs",
+        avisoClasses[tipo],
+        className
+      )}
+    >
+      <Icone className="mt-0.5 size-3.5 shrink-0" />
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  )
+}
+
+function Campo({
+  rotulo,
+  htmlFor,
+  dica,
+  erro,
+  children,
+}: {
+  rotulo: string
+  htmlFor: string
+  dica?: string
+  erro?: string | null
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={htmlFor} className={rotuloClasse}>
+        {rotulo}
+      </label>
+      {children}
+      {erro ? (
+        <p id={`${htmlFor}-erro`} className={textoErroClasse}>
+          {erro}
+        </p>
+      ) : (
+        dica && <p className="text-[11px] text-muted-foreground">{dica}</p>
+      )}
+    </div>
+  )
+}
+
+function Miniatura({
+  item,
+  onRemover,
+  className,
+}: {
+  item: Arquivo
+  onRemover?: () => void
+  className?: string
+}) {
+  return (
+    <div
+      className={cn(
+        "relative aspect-square overflow-hidden rounded-lg border bg-muted/40",
+        className
+      )}
+    >
+      <img src={item.url} alt={item.file.name} className="size-full object-cover" />
+      {item.status === "enviando" && (
+        <div className="absolute inset-0 flex items-center justify-center bg-background/60">
+          <LoaderCircle className="size-5 animate-spin text-foreground" />
+        </div>
+      )}
+      {item.status === "enviada" && (
+        <CircleCheck
+          aria-label="Enviada"
+          className="absolute right-1 bottom-1 size-4 rounded-full bg-background text-emerald-700 dark:text-emerald-400"
+        />
+      )}
+      {item.status === "falhou" && (
+        <CircleX
+          aria-label="Falhou"
+          className="absolute right-1 bottom-1 size-4 rounded-full bg-background text-red-600 dark:text-red-400"
+        />
+      )}
+      {onRemover && (
+        <button
+          type="button"
+          onClick={onRemover}
+          aria-label={`Remover ${item.file.name}`}
+          title="Remover"
+          className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm outline-none hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <X className="size-3" />
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function NovaOcorrenciaPage() {
   const navigate = useNavigate()
+
+  const [codigo, setCodigo] = useState("")
+  const [op, setOp] = useState("")
+  const [tocouCodigo, setTocouCodigo] = useState(false)
+  const [tocouOp, setTocouOp] = useState(false)
+  const [verificacao, setVerificacao] = useState<Verificacao>({ estado: "nenhuma" })
+
+  const [etiqueta, setEtiqueta] = useState<Arquivo | null>(null)
+  const [fotos, setFotos] = useState<Arquivo[]>([])
+  const [errosArquivo, setErrosArquivo] = useState<string[]>([])
+
+  const [cliente, setCliente] = useState("")
+  const [tocouCliente, setTocouCliente] = useState(false)
+  const [relato, setRelato] = useState("")
+
+  const [enviando, setEnviando] = useState(false)
+  const [etapa, setEtapa] = useState("")
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null)
+  const [motorCriado, setMotorCriado] = useState<Motor | null>(null)
+  const [ocorrenciaId, setOcorrenciaId] = useState<number | null>(null)
+
+  const proximoId = useRef(1)
+  const urlsAtivas = useRef(new Set<string>())
+
+  // Libera as URLs de miniatura ao sair da tela.
+  useEffect(() => {
+    const urls = urlsAtivas.current
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u))
+      urls.clear()
+    }
+  }, [])
+
+  function novoArquivo(file: File): Arquivo {
+    const url = URL.createObjectURL(file)
+    urlsAtivas.current.add(url)
+    return { id: proximoId.current++, file, url, status: "pendente" }
+  }
+
+  function liberar(item: Arquivo | null) {
+    if (!item) return
+    URL.revokeObjectURL(item.url)
+    urlsAtivas.current.delete(item.url)
+  }
+
+  const codigoNorm = normalizarCodigoBomba(codigo)
+  const opNorm = normalizarNumeroOp(op)
+  // O erro de um campo só aparece depois que o analista saiu dele.
+  const codigoErroVisivel = tocouCodigo && !codigoNorm.ok ? codigoNorm.erro : null
+  const opErroVisivel = tocouOp && !opNorm.ok ? opNorm.erro : null
+
+  const travado = enviando || ocorrenciaId !== null
+  const clienteValido = cliente.trim() !== ""
+  const motorPronto =
+    verificacao.estado === "achou" || verificacao.estado === "novo"
+
+  // Com a ocorrência já criada, o que falta é só reenviar arquivos.
+  const pendencias: string[] = []
+  if (ocorrenciaId !== null) {
+    // nada a validar
+  } else if (!etiqueta) pendencias.push("a foto da etiqueta")
+  if (ocorrenciaId === null && !motorPronto) pendencias.push("verificar o motor")
+  if (ocorrenciaId === null && !clienteValido) pendencias.push("o cliente")
+  if (ocorrenciaId === null && fotos.length === 0) pendencias.push("ao menos uma foto da avaria")
+
+  function mudarCodigo(valor: string) {
+    setCodigo(valor)
+    setVerificacao({ estado: "nenhuma" })
+  }
+
+  function mudarOp(valor: string) {
+    setOp(valor)
+    setVerificacao({ estado: "nenhuma" })
+  }
+
+  async function verificarMotor() {
+    if (!codigoNorm.ok || !opNorm.ok) return
+    setVerificacao({ estado: "verificando" })
+    try {
+      const motor = await buscarMotor(codigoNorm.valor, opNorm.valor)
+      setVerificacao(motor ? { estado: "achou", motor } : { estado: "novo" })
+    } catch (e) {
+      setVerificacao({ estado: "erro", mensagem: mensagemDeErro(e) })
+    }
+  }
+
+  function escolherEtiqueta(lista: FileList | null) {
+    const arquivo = lista?.[0]
+    if (!arquivo) return
+    const erro = validarImagem(arquivo)
+    if (erro) {
+      setErrosArquivo([erro])
+      return
+    }
+    setErrosArquivo([])
+    liberar(etiqueta)
+    setEtiqueta(novoArquivo(arquivo))
+  }
+
+  function adicionarFotos(lista: FileList | null) {
+    if (!lista || lista.length === 0) return
+    const erros: string[] = []
+    const novos: Arquivo[] = []
+    for (const arquivo of Array.from(lista)) {
+      const erro = validarImagem(arquivo)
+      if (erro) erros.push(erro)
+      else novos.push(novoArquivo(arquivo))
+    }
+    setErrosArquivo(erros)
+    if (novos.length > 0) setFotos((atual) => [...atual, ...novos])
+  }
+
+  function removerFoto(item: Arquivo) {
+    liberar(item)
+    setFotos((atual) => atual.filter((f) => f.id !== item.id))
+  }
+
+  function atualizarFoto(id: number, mudanca: Partial<Arquivo>) {
+    setFotos((atual) => atual.map((f) => (f.id === id ? { ...f, ...mudanca } : f)))
+  }
+
+  async function enviarArquivo(
+    item: Arquivo,
+    id: number,
+    tipo: TipoEvidencia,
+    atualizar: (m: Partial<Arquivo>) => void
+  ): Promise<boolean> {
+    atualizar({ status: "enviando", erro: undefined })
+    try {
+      await enviarEvidencia(id, item.file, tipo)
+      atualizar({ status: "enviada" })
+      return true
+    } catch (e) {
+      atualizar({ status: "falhou", erro: mensagemDeErro(e) })
+      return false
+    }
+  }
+
+  async function enviar() {
+    if (enviando || !codigoNorm.ok || !opNorm.ok || !etiqueta) return
+    setEnviando(true)
+    setErroEnvio(null)
+
+    try {
+      let id = ocorrenciaId
+      if (id === null) {
+        // 1. motor
+        let motor: Motor | null =
+          motorCriado ?? (verificacao.estado === "achou" ? verificacao.motor : null)
+        if (!motor) {
+          setEtapa("Cadastrando o motor…")
+          try {
+            motor = await criarMotor({
+              codigo_produto_famac: codigoNorm.valor,
+              numero_op: opNorm.valor,
+            })
+          } catch (e) {
+            // 409: alguém cadastrou o mesmo par nesse intervalo. Usa o que existe.
+            if (e instanceof ApiError && e.status === 409) {
+              motor = await buscarMotor(codigoNorm.valor, opNorm.valor)
+              if (!motor) throw e
+            } else {
+              throw e
+            }
+          }
+          setMotorCriado(motor)
+        }
+
+        // 2. ocorrência
+        setEtapa("Criando a ocorrência…")
+        const ocorrencia = await criarOcorrencia({
+          motor_id: motor.id,
+          cliente_nome: cliente.trim(),
+          relato_tecnico: relato.trim(),
+        })
+        id = ocorrencia.id
+        setOcorrenciaId(id)
+      }
+
+      // 3 e 4. arquivos, um por vez; só os que ainda não foram enviados.
+      let falhas = 0
+      if (etiqueta.status !== "enviada") {
+        setEtapa("Enviando a foto da etiqueta…")
+        const ok = await enviarArquivo(etiqueta, id, "etiqueta_motor", (m) =>
+          setEtiqueta((atual) => (atual ? { ...atual, ...m } : atual))
+        )
+        if (!ok) falhas++
+      }
+      const pendentes = fotos.filter((f) => f.status !== "enviada")
+      for (let i = 0; i < pendentes.length; i++) {
+        setEtapa(`Enviando foto ${i + 1} de ${pendentes.length}…`)
+        const ok = await enviarArquivo(pendentes[i], id, "foto", (m) =>
+          atualizarFoto(pendentes[i].id, m)
+        )
+        if (!ok) falhas++
+      }
+
+      if (falhas === 0) {
+        navigate(`/ocorrencias/${id}`)
+        return
+      }
+      setEtapa("")
+    } catch (e) {
+      setErroEnvio(mensagemDeErro(e))
+      setEtapa("")
+    }
+    setEnviando(false)
+  }
+
+  const todos = [...(etiqueta ? [etiqueta] : []), ...fotos]
+  const falhados = todos.filter((a) => a.status === "falhou")
+  const enviados = todos.filter((a) => a.status === "enviada").length
+  const totalEtapas = 2 + todos.length
+  const feitas = (motorCriado || verificacao.estado === "achou" || ocorrenciaId ? 1 : 0) +
+    (ocorrenciaId ? 1 : 0) +
+    enviados
+  const parcial = ocorrenciaId !== null && !enviando && falhados.length > 0
+
+  // Os botões de recuperação ficam no fim da página; leva o analista até eles.
+  const avisoParcialRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (parcial) avisoParcialRef.current?.scrollIntoView({ block: "center" })
+  }, [parcial])
 
   return (
     <div className="mx-auto flex w-full max-w-400 flex-col gap-3.5 p-8">
@@ -15,13 +418,340 @@ export function NovaOcorrenciaPage() {
           size="sm"
           className="-ml-2 gap-1.5 text-xs text-muted-foreground"
           onClick={() => navigate("/")}
+          disabled={enviando}
         >
           <ArrowLeft className="size-3.5" />
           Voltar
         </Button>
       </div>
-      <h1 className="text-xl leading-tight font-bold tracking-tight">Nova ocorrência</h1>
-      <p className="text-sm text-muted-foreground">Formulário em construção.</p>
+
+      <header className="mb-2">
+        <h1 className="text-xl leading-tight font-bold tracking-tight">
+          Nova ocorrência
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Fotografe a etiqueta do produto e informe o código da bomba e a OP.
+        </p>
+      </header>
+
+      {errosArquivo.length > 0 && (
+        <Aviso tipo="erro">
+          <ul className="list-inside list-disc">
+            {errosArquivo.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </Aviso>
+      )}
+
+      {/* a. Motor */}
+      <section className="rounded-xl border bg-card px-5 py-4">
+        <h2 className={rotuloClasse}>Motor</h2>
+        <div className="mt-4 flex flex-col gap-5 sm:flex-row">
+          <div className="w-full sm:w-52">
+            <span className={rotuloClasse}>Foto da etiqueta</span>
+            <div className="mt-1.5">
+              {etiqueta ? (
+                <Miniatura
+                  item={etiqueta}
+                  className="aspect-4/3 w-full"
+                  onRemover={
+                    travado
+                      ? undefined
+                      : () => {
+                          liberar(etiqueta)
+                          setEtiqueta(null)
+                        }
+                  }
+                />
+              ) : (
+                <div className="flex aspect-4/3 w-full items-center justify-center rounded-lg border border-dashed px-3 text-center text-[11px] text-muted-foreground">
+                  Nenhuma foto escolhida.
+                </div>
+              )}
+              <input
+                id="arquivo-etiqueta"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                tabIndex={-1}
+                onChange={(e) => {
+                  escolherEtiqueta(e.target.files)
+                  e.target.value = ""
+                }}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 w-full gap-1.5 text-xs"
+                disabled={travado}
+                onClick={() => document.getElementById("arquivo-etiqueta")?.click()}
+              >
+                <ImagePlus className="size-3.5" />
+                {etiqueta ? "Trocar foto" : "Escolher foto da etiqueta"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Campo
+                rotulo="Cód. da bomba"
+                htmlFor="codigo-bomba"
+                dica="8 dígitos, ex.: 4121.1006"
+                erro={codigoErroVisivel}
+              >
+                <Input
+                  id="codigo-bomba"
+                  value={codigo}
+                  onChange={(e) => mudarCodigo(e.target.value)}
+                  onBlur={() => setTocouCodigo(true)}
+                  disabled={travado}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="4121.1006"
+                  aria-invalid={codigoErroVisivel ? true : undefined}
+                  aria-describedby={codigoErroVisivel ? "codigo-bomba-erro" : undefined}
+                  className="h-8.5 font-mono text-[13px]"
+                />
+              </Campo>
+              <Campo
+                rotulo="Nº da OP"
+                htmlFor="numero-op"
+                dica="só números, ex.: 142295"
+                erro={opErroVisivel}
+              >
+                <Input
+                  id="numero-op"
+                  value={op}
+                  onChange={(e) => mudarOp(e.target.value)}
+                  onBlur={() => setTocouOp(true)}
+                  disabled={travado}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="142295"
+                  aria-invalid={opErroVisivel ? true : undefined}
+                  aria-describedby={opErroVisivel ? "numero-op-erro" : undefined}
+                  className="h-8.5 font-mono text-[13px]"
+                />
+              </Campo>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                className="h-8.5 gap-2 text-xs font-semibold"
+                disabled={
+                  travado || !codigoNorm.ok || !opNorm.ok || verificacao.estado === "verificando"
+                }
+                onClick={verificarMotor}
+              >
+                {verificacao.estado === "verificando" ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : (
+                  <Search className="size-4" />
+                )}
+                Verificar motor
+              </Button>
+            </div>
+
+            {verificacao.estado === "achou" && (
+              <Aviso tipo="sucesso">
+                <div className="font-semibold">Motor já cadastrado</div>
+                <div className="mt-0.5">
+                  Bomba{" "}
+                  <span className="font-mono">
+                    {verificacao.motor.codigo_produto_famac}
+                  </span>{" "}
+                  · OP <span className="font-mono">{verificacao.motor.numero_op}</span>.
+                  Ele será usado nesta ocorrência.
+                </div>
+              </Aviso>
+            )}
+            {verificacao.estado === "novo" && (
+              <Aviso tipo="info">
+                <div className="font-semibold">Motor novo</div>
+                <div className="mt-0.5">Será cadastrado ao enviar.</div>
+              </Aviso>
+            )}
+            {verificacao.estado === "erro" && (
+              <Aviso tipo="erro">{verificacao.mensagem}</Aviso>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* b. Ocorrência */}
+      <section className="rounded-xl border bg-card px-5 py-4">
+        <h2 className={rotuloClasse}>Ocorrência</h2>
+        <div className="mt-4 flex flex-col gap-4">
+          <Campo
+            rotulo="Cliente"
+            htmlFor="cliente"
+            erro={tocouCliente && !clienteValido ? "Informe o nome do cliente." : null}
+          >
+            <Input
+              id="cliente"
+              value={cliente}
+              onChange={(e) => setCliente(e.target.value)}
+              onBlur={() => setTocouCliente(true)}
+              disabled={travado}
+              autoComplete="off"
+              aria-invalid={tocouCliente && !clienteValido ? true : undefined}
+              aria-describedby={tocouCliente && !clienteValido ? "cliente-erro" : undefined}
+              className="h-8.5 text-[13px]"
+            />
+          </Campo>
+          <Campo
+            rotulo="Relato (opcional)"
+            htmlFor="relato"
+            dica="O que o cliente relatou ou o que foi observado."
+          >
+            <Textarea
+              id="relato"
+              value={relato}
+              onChange={(e) => setRelato(e.target.value)}
+              disabled={travado}
+              placeholder="Descreva o problema…"
+              className="min-h-24 text-[13px] md:text-[13px]"
+            />
+          </Campo>
+        </div>
+      </section>
+
+      {/* c. Fotos da avaria */}
+      <section className="rounded-xl border bg-card px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className={rotuloClasse}>
+            Fotos da avaria{fotos.length > 0 && ` (${fotos.length})`}
+          </h2>
+          <input
+            id="arquivo-fotos"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            className="sr-only"
+            tabIndex={-1}
+            onChange={(e) => {
+              adicionarFotos(e.target.files)
+              e.target.value = ""
+            }}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-xs"
+            disabled={enviando}
+            onClick={() => document.getElementById("arquivo-fotos")?.click()}
+          >
+            <ImagePlus className="size-3.5" />
+            Adicionar fotos
+          </Button>
+        </div>
+        {fotos.length === 0 ? (
+          <p className="mt-3 text-[13px] text-muted-foreground">
+            Adicione ao menos uma foto (JPEG, PNG ou WebP, até 10 MB cada).
+          </p>
+        ) : (
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
+            {fotos.map((f) => (
+              <Miniatura
+                key={f.id}
+                item={f}
+                onRemover={
+                  enviando || f.status === "enviada" ? undefined : () => removerFoto(f)
+                }
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Envio */}
+      {enviando && (
+        <div
+          role="status"
+          className="rounded-xl border bg-card px-5 py-4"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-2.5 text-[13px]">
+            <LoaderCircle className="size-4 animate-spin text-primary" />
+            <span>{etapa || "Enviando…"}</span>
+          </div>
+          <div
+            className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={totalEtapas}
+            aria-valuenow={feitas}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{ width: `${Math.round((feitas / totalEtapas) * 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {erroEnvio && (
+        <Aviso tipo="erro">
+          <div className="font-semibold">Não foi possível concluir o envio.</div>
+          <div className="mt-0.5">{erroEnvio}</div>
+          {ocorrenciaId === null && (
+            <div className="mt-0.5">Nada foi enviado ainda; confira os dados e tente de novo.</div>
+          )}
+        </Aviso>
+      )}
+
+      {parcial && ocorrenciaId !== null && (
+        <div ref={avisoParcialRef}>
+        <Aviso tipo="aviso">
+          <div className="font-semibold">
+            A ocorrência foi criada, mas {falhados.length}{" "}
+            {falhados.length === 1 ? "arquivo não foi enviado" : "arquivos não foram enviados"}.
+          </div>
+          <ul className="mt-1 list-inside list-disc">
+            {falhados.map((a) => (
+              <li key={a.id}>
+                <span className="font-mono">{a.file.name}</span>
+                {a.erro && <span>: {a.erro}</span>}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" className="text-xs" onClick={enviar}>
+              Tentar novamente
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-xs"
+              onClick={() => navigate(`/ocorrencias/${ocorrenciaId}`)}
+            >
+              Abrir a ocorrência
+            </Button>
+          </div>
+        </Aviso>
+        </div>
+      )}
+
+      {!parcial && (
+        <footer className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+          {pendencias.length > 0 && !enviando && (
+            <span className="text-xs text-muted-foreground">
+              Falta: {pendencias.join(", ")}.
+            </span>
+          )}
+          <Button
+            className="h-8.5 gap-2 px-3.5 text-xs font-semibold"
+            disabled={enviando || pendencias.length > 0}
+            onClick={enviar}
+          >
+            {enviando && <LoaderCircle className="size-4 animate-spin" />}
+            {enviando ? "Enviando…" : ocorrenciaId !== null ? "Concluir envio" : "Criar ocorrência"}
+          </Button>
+        </footer>
+      )}
     </div>
   )
 }

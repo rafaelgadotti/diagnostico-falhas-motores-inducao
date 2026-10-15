@@ -243,8 +243,8 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
           <Input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por cliente, código da bomba ou OP..."
-            aria-label="Buscar por cliente ou motor"
+            placeholder="Buscar cliente, bomba ou OP..."
+            aria-label="Buscar por cliente, código da bomba ou OP"
             className="h-8.5 rounded-lg bg-card pl-9 text-[13px]"
           />
         </div>
