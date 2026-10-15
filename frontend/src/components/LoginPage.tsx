@@ -40,7 +40,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   }
 
   return (
-    <div className="relative flex min-h-screen">
+    <div className="dark relative flex min-h-screen bg-background text-foreground">
       <div className="relative hidden w-2/5 shrink-0 flex-col items-center justify-center bg-[#006557] p-10 md:flex">
         <div className="relative z-20 flex flex-col items-center gap-6">
           <div className="flex size-17 items-center justify-center rounded-full border border-white/30 bg-white/12">

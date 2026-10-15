@@ -6,27 +6,31 @@ export const statusConfig: Record<
 > = {
   aberta: {
     label: "Aberta",
-    badge: "border-amber-500/30 bg-amber-500/15 text-amber-300",
-    dot: "bg-amber-400",
-    chip: "bg-amber-500/15 text-amber-300",
+    badge:
+      "border-amber-600/30 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300",
+    dot: "bg-amber-500 dark:bg-amber-400",
+    chip: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
   },
   em_analise: {
     label: "Em análise",
-    badge: "border-blue-500/30 bg-blue-500/15 text-blue-300",
-    dot: "bg-blue-400",
-    chip: "bg-blue-500/15 text-blue-300",
+    badge:
+      "border-blue-600/30 bg-blue-100 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300",
+    dot: "bg-blue-500 dark:bg-blue-400",
+    chip: "bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300",
   },
   aguardando_info: {
     label: "Aguardando info",
-    badge: "border-violet-500/30 bg-violet-500/15 text-violet-300",
-    dot: "bg-violet-400",
-    chip: "bg-violet-500/15 text-violet-300",
+    badge:
+      "border-violet-600/30 bg-violet-100 text-violet-800 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-300",
+    dot: "bg-violet-500 dark:bg-violet-400",
+    chip: "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300",
   },
   concluida: {
     label: "Concluída",
-    badge: "border-emerald-500/30 bg-emerald-500/15 text-emerald-300",
-    dot: "bg-emerald-400",
-    chip: "bg-emerald-500/15 text-emerald-300",
+    badge:
+      "border-emerald-600/30 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
+    dot: "bg-emerald-500 dark:bg-emerald-400",
+    chip: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
   },
 }
 

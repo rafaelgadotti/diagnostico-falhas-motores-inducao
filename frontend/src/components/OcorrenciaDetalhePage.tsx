@@ -139,9 +139,9 @@ function Detalhe({ id }: { id: string }) {
       {carga.estado === "erro" && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-300"
         >
-          <TriangleAlert className="size-4 shrink-0 text-red-400" />
+          <TriangleAlert className="size-4 shrink-0 text-red-600 dark:text-red-400" />
           <span className="flex-1">
             Não foi possível carregar a ocorrência. Verifique se ela existe e se o
             servidor está em execução.

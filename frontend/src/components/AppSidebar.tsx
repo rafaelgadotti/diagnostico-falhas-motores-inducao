@@ -6,10 +6,15 @@ import {
   Settings,
   Users,
   Cog,
+  Moon,
+  Sun,
   type LucideIcon,
 } from "lucide-react"
 
+import { useState } from "react"
+
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { alternarTema, lerTema } from "@/lib/tema"
 import { cn, iniciais } from "@/lib/utils"
 import type { PerfilUsuario, Usuario } from "@/lib/api"
 import logo from "@/assets/Logo_site_1.png"
@@ -64,10 +69,15 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ usuario, onLogout }: AppSidebarProps) {
+  const [tema, setTema] = useState(lerTema)
+  // O botão mostra o tema para o qual vai trocar.
+  const proximo = tema === "escuro" ? "claro" : "escuro"
+  const IconeTema = tema === "escuro" ? Sun : Moon
+
   return (
     <aside className="flex h-full w-45.25 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="border-b border-sidebar-border px-4 pt-5 pb-3">
-        <div className="inline-flex items-center rounded-lg bg-white px-2.5 py-2">
+        <div className="inline-flex items-center rounded-lg bg-white px-2.5 py-2 ring-1 ring-black/10 dark:ring-0">
           <img src={logo} alt="FAMAC" className="h-7 w-auto" />
         </div>
         <div className="mt-2 text-[10px] text-muted-foreground">
@@ -105,6 +115,15 @@ export function AppSidebar({ usuario, onLogout }: AppSidebarProps) {
             {perfilLabels[usuario.perfil]}
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setTema(alternarTema(tema))}
+          aria-label="Alternar tema"
+          title={proximo === "claro" ? "Tema claro" : "Tema escuro"}
+          className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        >
+          <IconeTema className="size-4" />
+        </button>
         <button
           type="button"
           onClick={onLogout}

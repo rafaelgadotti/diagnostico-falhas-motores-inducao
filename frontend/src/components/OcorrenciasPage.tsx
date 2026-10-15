@@ -191,33 +191,33 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
           valor={pronto ? contagem.aberta : null}
           icon={FolderOpen}
           carregando={carregando}
-          iconeClasse="bg-amber-500/15 text-amber-400"
-          valorClasse="text-amber-300"
+          iconeClasse="bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400"
+          valorClasse="text-amber-700 dark:text-amber-300"
         />
         <StatCard
           label="Em análise"
           valor={pronto ? contagem.em_analise : null}
           icon={Clock}
           carregando={carregando}
-          iconeClasse="bg-blue-500/15 text-blue-400"
-          valorClasse="text-blue-300"
+          iconeClasse="bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400"
+          valorClasse="text-blue-700 dark:text-blue-300"
         />
         <StatCard
           label="Concluídas"
           valor={pronto ? contagem.concluida : null}
           icon={CircleCheck}
           carregando={carregando}
-          iconeClasse="bg-emerald-500/15 text-emerald-400"
-          valorClasse="text-emerald-300"
+          iconeClasse="bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+          valorClasse="text-emerald-700 dark:text-emerald-300"
         />
       </section>
 
       {carga.estado === "erro" && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-300"
         >
-          <TriangleAlert className="size-4 shrink-0 text-red-400" />
+          <TriangleAlert className="size-4 shrink-0 text-red-600 dark:text-red-400" />
           <span className="flex-1">
             Não foi possível carregar as ocorrências. Verifique se o servidor está
             em execução e tente novamente.
@@ -229,8 +229,8 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
       )}
 
       {totalSemAtualizacao > 0 && (
-        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-orange-500/30 bg-orange-500/10 px-3.5 py-2 text-xs text-orange-300">
-          <TriangleAlert className="size-3.5 shrink-0 text-orange-400" />
+        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-amber-500/40 bg-amber-50 px-3.5 py-2 text-xs text-amber-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300">
+          <TriangleAlert className="size-3.5 shrink-0 text-amber-600 dark:text-orange-400" />
           {totalSemAtualizacao}{" "}
           {totalSemAtualizacao === 1 ? "ocorrência sem atualização" : "ocorrências sem atualização"}{" "}
           há mais de {DIAS_SEM_ATUALIZACAO} dias — requer atenção.
@@ -417,7 +417,8 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
       }}
       className={cn(
         "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-        atrasada && "bg-red-500/10 hover:bg-red-500/15"
+        atrasada &&
+          "bg-red-50 hover:bg-red-100 dark:bg-red-500/10 dark:hover:bg-red-500/15"
       )}
     >
       <TableCell
@@ -458,7 +459,7 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
           </Badge>
           {atrasada && (
             <TriangleAlert
-              className="size-3.5 shrink-0 text-red-400"
+              className="size-3.5 shrink-0 text-red-600 dark:text-red-400"
               aria-label="Sem atualização"
             />
           )}
@@ -467,7 +468,7 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
       <TableCell className="px-4 py-3.25 first:pl-5 last:pr-5">
         <div className="text-[12.5px]">{formatarData(o.data_abertura)}</div>
         {atrasada && (
-          <div className="mt-0.5 text-[10px] text-red-400">
+          <div className="mt-0.5 text-[10px] text-red-700 dark:text-red-400">
             {diasDesde(o.data_abertura)} dias sem atualização
           </div>
         )}
