@@ -7,6 +7,7 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -93,19 +94,28 @@ class Motor(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+def _igual_a_data_abertura(contexto):
+    """Default de atualizada_em: a própria data_abertura da linha que está sendo inserida."""
+    return contexto.get_current_parameters()["data_abertura"]
+
+
 class Ocorrencia(Base):
     __tablename__ = "ocorrencias"
+    # Sem unicidade: o mesmo número de RAT pode aparecer em mais de uma ocorrência.
+    __table_args__ = (Index("ix_ocorrencias_numero_rat", "numero_rat"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     motor_id: Mapped[int] = mapped_column(ForeignKey("motores.id"))
     tecnico_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     cliente_nome: Mapped[str] = mapped_column(String(150))
+    numero_rat: Mapped[str | None] = mapped_column(String(10), nullable=True)
     status: Mapped[StatusOcorrencia] = mapped_column(
         Enum(StatusOcorrencia), default=StatusOcorrencia.aberta
     )
     relato_tecnico: Mapped[str] = mapped_column(Text)
     data_abertura: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     data_conclusao: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    atualizada_em: Mapped[datetime] = mapped_column(DateTime, default=_igual_a_data_abertura)
 
     motor: Mapped["Motor"] = relationship()
     tecnico: Mapped["Usuario"] = relationship()
@@ -182,7 +192,15 @@ class LogAuditoria(Base):
     __tablename__ = "logs_auditoria"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    ocorrencia_id: Mapped[int] = mapped_column(ForeignKey("ocorrencias.id"))
+    # Nulo quando a ocorrência foi excluída (os logs antigos sobrevivem: ondelete SET NULL).
+    ocorrencia_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "ocorrencias.id",
+            ondelete="SET NULL",
+            name="fk_logs_auditoria_ocorrencia_id_ocorrencias",
+        ),
+        nullable=True,
+    )
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     acao: Mapped[str] = mapped_column(String(100))
     detalhes: Mapped[str | None] = mapped_column(Text, nullable=True)

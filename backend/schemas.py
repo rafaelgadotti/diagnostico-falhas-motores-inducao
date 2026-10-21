@@ -4,17 +4,20 @@ from typing import Annotated
 
 from pydantic import BaseModel, StringConstraints, field_validator
 
-from models import CategoriaFalha, PerfilUsuario, StatusOcorrencia, TipoEvidencia
+from models import CategoriaFalha, Desfecho, PerfilUsuario, StatusOcorrencia, TipoEvidencia
 
 
 TextoObrigatorio = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 _CODIGO_BOMBA = re.compile(r"(\d{4})\.?(\d{4})")
-_NUMERO_OP = re.compile(r"\d{1,10}")
+_NUMERO_OP = re.compile(r"[0-9]{6}")
 
-MSG_CODIGO_BOMBA = "O código da bomba tem 8 dígitos, ex.: 4121.1006."
+MSG_CODIGO_BOMBA = "O código da motobomba tem 8 dígitos, ex.: 4121.1006."
 MSG_NUMERO_OP = "A OP deve ter só números, ex.: 142295."
+MSG_NUMERO_OP_TAMANHO = "A OP tem 6 dígitos, ex.: 142295."
+MSG_NUMERO_RAT = "O número da RAT aceita só números (3 a 7 dígitos)."
+_NUMERO_RAT = re.compile(r"\d{3,7}")
 
 
 def normalizar_codigo_produto(valor: str) -> str:
@@ -26,11 +29,28 @@ def normalizar_codigo_produto(valor: str) -> str:
 
 
 def normalizar_numero_op(valor: str) -> str:
-    """Tira espaços das pontas e exige 1 a 10 dígitos; ValueError caso contrário."""
+    """Tira espaços das pontas e exige exatamente 6 dígitos; ValueError caso contrário."""
     limpo = str(valor).strip()
-    if _NUMERO_OP.fullmatch(limpo) is None:
+    if limpo != "" and re.fullmatch(r"[0-9]+", limpo) is None:
         raise ValueError(MSG_NUMERO_OP)
+    if _NUMERO_OP.fullmatch(limpo) is None:
+        raise ValueError(MSG_NUMERO_OP_TAMANHO)
     return limpo
+
+
+def normalizar_numero_rat(valor: str | None) -> str | None:
+    """Tira espaços das pontas; vazio vira None; exige 3 a 7 dígitos e remove zeros à esquerda."""
+    if valor is None:
+        return None
+    limpo = str(valor).strip()
+    if limpo == "":
+        return None
+    if _NUMERO_RAT.fullmatch(limpo) is None:
+        raise ValueError(MSG_NUMERO_RAT)
+    sem_zeros = limpo.lstrip("0")
+    if sem_zeros == "":
+        raise ValueError(MSG_NUMERO_RAT)
+    return sem_zeros
 
 
 class MotorCreate(BaseModel):
@@ -125,6 +145,12 @@ class OcorrenciaCreate(BaseModel):
     motor_id: int
     cliente_nome: str
     relato_tecnico: str
+    numero_rat: str | None = None
+
+    @field_validator("numero_rat")
+    @classmethod
+    def _valida_numero_rat(cls, valor: str | None) -> str | None:
+        return normalizar_numero_rat(valor)
 
 
 class OcorrenciaRead(BaseModel):
@@ -132,10 +158,12 @@ class OcorrenciaRead(BaseModel):
     motor: MotorRead
     tecnico: UsuarioRead
     cliente_nome: str
+    numero_rat: str | None = None
     status: StatusOcorrencia
     relato_tecnico: str
     data_abertura: datetime
     data_conclusao: datetime | None
+    atualizada_em: datetime
 
     class Config:
         from_attributes = True
@@ -163,3 +191,113 @@ class TipoFalhaRead(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+AVISO_PRE_DIAGNOSTICO = (
+    "Sugestão automática. O analista confirma ou corrige. "
+    "Cobre apenas Bobinagem/Estator e Rolamento."
+)
+
+
+class CasoParecido(BaseModel):
+    # Nunca inclui o texto do relato.
+    rat: str
+    bobinagem_estator: bool
+    rolamento: bool
+    similaridade: float
+    lote: int
+
+
+class FonteTexto(BaseModel):
+    disponivel: bool
+    motivo: str | None = None
+    scores: dict[str, float] | None = None
+    casos_parecidos: list[CasoParecido] = []
+
+
+class FonteFoto(BaseModel):
+    disponivel: bool
+    motivo: str | None = None
+    # No GET, o número de fotos não é gravado: vem null.
+    n_fotos: int | None = None
+    scores: dict[str, float] | None = None
+
+
+class SugestaoRead(BaseModel):
+    tipo_falha_id: int
+    nome: str
+    confianca: float
+
+
+class PreDiagnosticoResposta(BaseModel):
+    ocorrencia_id: int
+    gerado_em: datetime
+    texto: FonteTexto
+    foto: FonteFoto
+    sugestao: SugestaoRead | None
+    aviso: str = AVISO_PRE_DIAGNOSTICO
+
+
+class OcorrenciaResumo(BaseModel):
+    id: int
+    cliente_nome: str
+    status: StatusOcorrencia
+    data_abertura: datetime
+    numero_rat: str | None = None
+    tem_laudo: bool
+
+
+class MotorHistorico(BaseModel):
+    total: int
+    ocorrencias: list[OcorrenciaResumo]
+
+
+class LaudoCreate(BaseModel):
+    tipo_falha_id: int
+    garantia_procedente: bool
+    desfecho: Desfecho  # a coluna laudos.desfecho é NOT NULL
+    detalhes_desfecho: str | None = None
+
+    @field_validator("detalhes_desfecho")
+    @classmethod
+    def _valida_detalhes(cls, valor: str | None) -> str | None:
+        if valor is None:
+            return None
+        limpo = valor.strip()
+        if limpo == "":
+            return None
+        if len(limpo) > 2000:
+            raise ValueError("Os detalhes aceitam até 2000 caracteres.")
+        return limpo
+
+
+class UsuarioResumo(BaseModel):
+    id: int
+    nome: str
+
+
+class TipoFalhaResumo(BaseModel):
+    id: int
+    nome: str
+
+
+class LaudoRead(BaseModel):
+    id: int
+    ocorrencia_id: int
+    numero_laudo: str
+    data_emissao: datetime
+    analista: UsuarioResumo
+    tipo_falha: TipoFalhaResumo
+    garantia_procedente: bool
+    desfecho: Desfecho
+    detalhes_desfecho: str | None
+    arquivo_pdf: str | None
+    gera_pdf: bool
+    # ia_nao_usada | ia_sem_sugestao | ia_concordou | ia_discordou (null no GET)
+    ia: str | None = None
+
+
+class ExclusaoResposta(BaseModel):
+    excluida: bool
+    ocorrencia_id: int
+    arquivos_removidos: bool

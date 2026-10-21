@@ -11,14 +11,9 @@ from database import SessionLocal
 
 TIPOS_FALHA = [
     (
-        "Bobinagem",
+        "Bobinagem/Estator",
         models.CategoriaFalha.eletrica,
-        "Dano na bobinagem do estator, geralmente por curto-circuito ou sobrecarga elétrica.",
-    ),
-    (
-        "Estator",
-        models.CategoriaFalha.eletrica,
-        "Dano estrutural no núcleo do estator, não relacionado à bobinagem.",
+        "Dano na bobinagem ou no estator: bobina queimada, curto entre espiras, estator danificado.",
     ),
     (
         "Rotor",
