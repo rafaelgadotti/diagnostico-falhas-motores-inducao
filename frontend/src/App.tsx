@@ -37,7 +37,10 @@ function App() {
               )
             }
           />
-          <Route path="/ocorrencias/:id" element={<OcorrenciaDetalhePage />} />
+          <Route
+            path="/ocorrencias/:id"
+            element={<OcorrenciaDetalhePage perfil={auth.usuario.perfil} />}
+          />
         </Routes>
       </main>
     </div>

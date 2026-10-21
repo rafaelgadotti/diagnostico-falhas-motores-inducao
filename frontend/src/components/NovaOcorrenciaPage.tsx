@@ -17,18 +17,31 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   ApiError,
+  buscarHistoricoMotor,
   buscarMotor,
   criarMotor,
   criarOcorrencia,
   enviarEvidencia,
   type Motor,
+  type MotorHistorico,
   type TipoEvidencia,
 } from "@/lib/api"
 import {
+  erroCaractereCodigoBomba,
+  erroCaractereNumeroOp,
+  erroExcessoNumeroOp,
+  erroCaractereNumeroRat,
   normalizarCodigoBomba,
   normalizarNumeroOp,
+  normalizarNumeroRat,
   validarImagem,
 } from "@/lib/motor"
+import {
+  codigoComRat,
+  codigoOcorrencia,
+  formatarData,
+  statusConfig,
+} from "@/lib/ocorrencias"
 import { cn } from "@/lib/utils"
 
 const rotuloClasse =
@@ -36,12 +49,12 @@ const rotuloClasse =
 
 // Mesmo padrão claro/escuro dos badges de status.
 const avisoClasses = {
-  erro: "border-red-500/30 bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300",
+  erro: "border-red-400 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300",
   sucesso:
-    "border-emerald-600/30 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300",
+    "border-emerald-500 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300",
   aviso:
-    "border-amber-500/40 bg-amber-50 text-amber-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300",
-  info: "border-blue-600/30 bg-blue-50 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300",
+    "border-amber-500 bg-amber-50 text-amber-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300",
+  info: "border-blue-500 bg-blue-50 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300",
 }
 
 const textoErroClasse = "text-xs text-red-700 dark:text-red-400"
@@ -60,7 +73,8 @@ type Verificacao =
   | { estado: "nenhuma" }
   | { estado: "verificando" }
   | { estado: "erro"; mensagem: string }
-  | { estado: "achou"; motor: Motor }
+  // historico null = a consulta falhou (a tela segue sem ele)
+  | { estado: "achou"; motor: Motor; historico: MotorHistorico | null }
   | { estado: "novo" }
 
 function mensagemDeErro(erro: unknown): string {
@@ -184,6 +198,44 @@ function Miniatura({
   )
 }
 
+function HistoricoMotor({ historico }: { historico: MotorHistorico }) {
+  const emAndamento = historico.ocorrencias.filter((o) => o.status !== "concluida")
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="rounded-lg border bg-muted/40 px-3.5 py-2.5">
+        <div className={rotuloClasse}>
+          Ocorrências anteriores deste motor ({historico.total})
+        </div>
+        {historico.ocorrencias.length === 0 ? (
+          <div className="mt-1.5 text-xs text-muted-foreground">Nenhuma ocorrência anterior.</div>
+        ) : (
+          <ul className="mt-1.5 flex flex-col gap-1">
+            {historico.ocorrencias.slice(0, 5).map((o) => (
+              <li key={o.id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
+                <span className="font-mono text-[11px]">{codigoComRat(o)}</span>
+                <span className="font-medium">{o.cliente_nome}</span>
+                <span className="text-muted-foreground">
+                  {formatarData(o.data_abertura)} · {statusConfig[o.status].label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {emAndamento.length > 0 && (
+        <Aviso tipo="aviso">
+          Já existe ocorrência em andamento para este motor (
+          {emAndamento
+            .slice(0, 3)
+            .map((o) => codigoOcorrencia(o.id))
+            .join(", ")}
+          ). Confira se não é a mesma antes de criar.
+        </Aviso>
+      )}
+    </div>
+  )
+}
+
 export function NovaOcorrenciaPage() {
   const navigate = useNavigate()
 
@@ -199,6 +251,9 @@ export function NovaOcorrenciaPage() {
 
   const [cliente, setCliente] = useState("")
   const [tocouCliente, setTocouCliente] = useState(false)
+  const [tocouRelato, setTocouRelato] = useState(false)
+  const [rat, setRat] = useState("")
+  const [tocouRat, setTocouRat] = useState(false)
   const [relato, setRelato] = useState("")
 
   const [enviando, setEnviando] = useState(false)
@@ -233,12 +288,24 @@ export function NovaOcorrenciaPage() {
 
   const codigoNorm = normalizarCodigoBomba(codigo)
   const opNorm = normalizarNumeroOp(op)
-  // O erro de um campo só aparece depois que o analista saiu dele.
-  const codigoErroVisivel = tocouCodigo && !codigoNorm.ok ? codigoNorm.erro : null
-  const opErroVisivel = tocouOp && !opNorm.ok ? opNorm.erro : null
+  // Caractere inválido aparece na hora e tem prioridade; o erro de tamanho/formato
+  // só aparece depois que o analista saiu do campo (ou clicou em Verificar motor).
+  const codigoErroVisivel =
+    erroCaractereCodigoBomba(codigo) ?? (tocouCodigo && !codigoNorm.ok ? codigoNorm.erro : null)
+  const opErroVisivel =
+    erroCaractereNumeroOp(op) ??
+    erroExcessoNumeroOp(op) ??
+    (tocouOp && !opNorm.ok ? opNorm.erro : null)
+
+  const ratNorm = normalizarNumeroRat(rat)
+  const ratErroVisivel =
+    erroCaractereNumeroRat(rat) ?? (tocouRat && !ratNorm.ok ? ratNorm.erro : null)
 
   const travado = enviando || ocorrenciaId !== null
   const clienteValido = cliente.trim() !== ""
+  const relatoValido = relato.trim().length >= 10
+  const relatoErro =
+    tocouRelato && !relatoValido ? "Descreva o problema, com pelo menos 10 caracteres." : null
   const motorPronto =
     verificacao.estado === "achou" || verificacao.estado === "novo"
 
@@ -249,6 +316,7 @@ export function NovaOcorrenciaPage() {
   } else if (!etiqueta) pendencias.push("a foto da etiqueta")
   if (ocorrenciaId === null && !motorPronto) pendencias.push("verificar o motor")
   if (ocorrenciaId === null && !clienteValido) pendencias.push("o cliente")
+  if (ocorrenciaId === null && !relatoValido) pendencias.push("o relato")
   if (ocorrenciaId === null && fotos.length === 0) pendencias.push("ao menos uma foto da avaria")
 
   function mudarCodigo(valor: string) {
@@ -261,12 +329,38 @@ export function NovaOcorrenciaPage() {
     setVerificacao({ estado: "nenhuma" })
   }
 
+  // Ao sair do campo com valor válido, o texto é reescrito já normalizado.
+  function sairDoCodigo() {
+    setTocouCodigo(true)
+    if (codigoNorm.ok && codigoNorm.valor !== codigo) setCodigo(codigoNorm.valor)
+  }
+
+  function sairDaRat() {
+    setTocouRat(true)
+    if (ratNorm.ok && (ratNorm.valor ?? "") !== rat) setRat(ratNorm.valor ?? "")
+  }
+
+  function sairDaOp() {
+    setTocouOp(true)
+    if (opNorm.ok && opNorm.valor !== op) setOp(opNorm.valor)
+  }
+
   async function verificarMotor() {
-    if (!codigoNorm.ok || !opNorm.ok) return
+    if (!codigoNorm.ok || !opNorm.ok) {
+      setTocouCodigo(true)
+      setTocouOp(true)
+      return
+    }
     setVerificacao({ estado: "verificando" })
     try {
       const motor = await buscarMotor(codigoNorm.valor, opNorm.valor)
-      setVerificacao(motor ? { estado: "achou", motor } : { estado: "novo" })
+      if (!motor) {
+        setVerificacao({ estado: "novo" })
+        return
+      }
+      // O histórico é complementar: se falhar, segue só com "Motor já cadastrado".
+      const historico = await buscarHistoricoMotor(motor.id).catch(() => null)
+      setVerificacao({ estado: "achou", motor, historico })
     } catch (e) {
       setVerificacao({ estado: "erro", mensagem: mensagemDeErro(e) })
     }
@@ -325,7 +419,7 @@ export function NovaOcorrenciaPage() {
   }
 
   async function enviar() {
-    if (enviando || !codigoNorm.ok || !opNorm.ok || !etiqueta) return
+    if (enviando || !codigoNorm.ok || !opNorm.ok || !ratNorm.ok || !etiqueta) return
     setEnviando(true)
     setErroEnvio(null)
 
@@ -360,6 +454,7 @@ export function NovaOcorrenciaPage() {
           motor_id: motor.id,
           cliente_nome: cliente.trim(),
           relato_tecnico: relato.trim(),
+          numero_rat: ratNorm.valor,
         })
         id = ocorrencia.id
         setOcorrenciaId(id)
@@ -430,7 +525,7 @@ export function NovaOcorrenciaPage() {
           Nova ocorrência
         </h1>
         <p className="mt-1 text-xs text-muted-foreground">
-          Fotografe a etiqueta do produto e informe o código da bomba e a OP.
+          Fotografe a etiqueta da motobomba e informe o código da motobomba e a OP.
         </p>
       </header>
 
@@ -449,7 +544,7 @@ export function NovaOcorrenciaPage() {
         <h2 className={rotuloClasse}>Motor</h2>
         <div className="mt-4 flex flex-col gap-5 sm:flex-row">
           <div className="w-full sm:w-52">
-            <span className={rotuloClasse}>Foto da etiqueta</span>
+            <span className={rotuloClasse}>Etiqueta da motobomba</span>
             <div className="mt-1.5">
               {etiqueta ? (
                 <Miniatura
@@ -496,7 +591,7 @@ export function NovaOcorrenciaPage() {
           <div className="flex flex-1 flex-col gap-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Campo
-                rotulo="Cód. da bomba"
+                rotulo="Cód. da motobomba"
                 htmlFor="codigo-bomba"
                 dica="8 dígitos, ex.: 4121.1006"
                 erro={codigoErroVisivel}
@@ -505,7 +600,7 @@ export function NovaOcorrenciaPage() {
                   id="codigo-bomba"
                   value={codigo}
                   onChange={(e) => mudarCodigo(e.target.value)}
-                  onBlur={() => setTocouCodigo(true)}
+                  onBlur={sairDoCodigo}
                   disabled={travado}
                   inputMode="numeric"
                   autoComplete="off"
@@ -518,14 +613,14 @@ export function NovaOcorrenciaPage() {
               <Campo
                 rotulo="Nº da OP"
                 htmlFor="numero-op"
-                dica="só números, ex.: 142295"
+                dica="6 números, ex.: 142295"
                 erro={opErroVisivel}
               >
                 <Input
                   id="numero-op"
                   value={op}
                   onChange={(e) => mudarOp(e.target.value)}
-                  onBlur={() => setTocouOp(true)}
+                  onBlur={sairDaOp}
                   disabled={travado}
                   inputMode="numeric"
                   autoComplete="off"
@@ -541,9 +636,7 @@ export function NovaOcorrenciaPage() {
               <Button
                 variant="outline"
                 className="h-8.5 gap-2 text-xs font-semibold"
-                disabled={
-                  travado || !codigoNorm.ok || !opNorm.ok || verificacao.estado === "verificando"
-                }
+                disabled={travado || verificacao.estado === "verificando"}
                 onClick={verificarMotor}
               >
                 {verificacao.estado === "verificando" ? (
@@ -559,14 +652,19 @@ export function NovaOcorrenciaPage() {
               <Aviso tipo="sucesso">
                 <div className="font-semibold">Motor já cadastrado</div>
                 <div className="mt-0.5">
-                  Bomba{" "}
+                  Motobomba{" "}
                   <span className="font-mono">
                     {verificacao.motor.codigo_produto_famac}
                   </span>{" "}
                   · OP <span className="font-mono">{verificacao.motor.numero_op}</span>.
-                  Ele será usado nesta ocorrência.
+                </div>
+                <div className="mt-0.5">
+                  Esta será uma nova ocorrência para ele, com cliente, relato e fotos próprios.
                 </div>
               </Aviso>
+            )}
+            {verificacao.estado === "achou" && verificacao.historico && (
+              <HistoricoMotor historico={verificacao.historico} />
             )}
             {verificacao.estado === "novo" && (
               <Aviso tipo="info">
@@ -585,33 +683,58 @@ export function NovaOcorrenciaPage() {
       <section className="rounded-xl border bg-card px-5 py-4">
         <h2 className={rotuloClasse}>Ocorrência</h2>
         <div className="mt-4 flex flex-col gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_20rem]">
+            <Campo
+              rotulo="Cliente"
+              htmlFor="cliente"
+              erro={tocouCliente && !clienteValido ? "Informe o nome do cliente." : null}
+            >
+              <Input
+                id="cliente"
+                value={cliente}
+                onChange={(e) => setCliente(e.target.value)}
+                onBlur={() => setTocouCliente(true)}
+                disabled={travado}
+                autoComplete="off"
+                aria-invalid={tocouCliente && !clienteValido ? true : undefined}
+                aria-describedby={tocouCliente && !clienteValido ? "cliente-erro" : undefined}
+                className="h-8.5 text-[13px]"
+              />
+            </Campo>
+            <Campo
+              rotulo="Nº da RAT (opcional)"
+              htmlFor="numero-rat"
+              dica="Número do relatório de assistência técnica, se já existir. Só números."
+              erro={ratErroVisivel}
+            >
+              <Input
+                id="numero-rat"
+                value={rat}
+                onChange={(e) => setRat(e.target.value)}
+                onBlur={sairDaRat}
+                disabled={travado}
+                inputMode="numeric"
+                autoComplete="off"
+                aria-invalid={ratErroVisivel ? true : undefined}
+                aria-describedby={ratErroVisivel ? "numero-rat-erro" : undefined}
+                className="h-8.5 font-mono text-[13px]"
+              />
+            </Campo>
+          </div>
           <Campo
-            rotulo="Cliente"
-            htmlFor="cliente"
-            erro={tocouCliente && !clienteValido ? "Informe o nome do cliente." : null}
-          >
-            <Input
-              id="cliente"
-              value={cliente}
-              onChange={(e) => setCliente(e.target.value)}
-              onBlur={() => setTocouCliente(true)}
-              disabled={travado}
-              autoComplete="off"
-              aria-invalid={tocouCliente && !clienteValido ? true : undefined}
-              aria-describedby={tocouCliente && !clienteValido ? "cliente-erro" : undefined}
-              className="h-8.5 text-[13px]"
-            />
-          </Campo>
-          <Campo
-            rotulo="Relato (opcional)"
+            rotulo="Relato"
             htmlFor="relato"
-            dica="O que o cliente relatou ou o que foi observado."
+            dica="O que o cliente relatou ou o que foi observado (mínimo 10 caracteres)."
+            erro={relatoErro}
           >
             <Textarea
               id="relato"
               value={relato}
               onChange={(e) => setRelato(e.target.value)}
+              onBlur={() => setTocouRelato(true)}
               disabled={travado}
+              aria-invalid={relatoErro ? true : undefined}
+              aria-describedby={relatoErro ? "relato-erro" : undefined}
               placeholder="Descreva o problema…"
               className="min-h-24 text-[13px] md:text-[13px]"
             />
@@ -744,7 +867,7 @@ export function NovaOcorrenciaPage() {
           )}
           <Button
             className="h-8.5 gap-2 px-3.5 text-xs font-semibold"
-            disabled={enviando || pendencias.length > 0}
+            disabled={enviando || pendencias.length > 0 || !ratNorm.ok}
             onClick={enviar}
           >
             {enviando && <LoaderCircle className="size-4 animate-spin" />}

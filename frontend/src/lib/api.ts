@@ -35,10 +35,12 @@ export interface Ocorrencia {
   motor: Motor
   tecnico: Tecnico
   cliente_nome: string
+  numero_rat: string | null
   status: StatusOcorrencia
   relato_tecnico: string
   data_abertura: string
   data_conclusao: string | null
+  atualizada_em: string
 }
 
 export type TipoEvidencia = "foto" | "video" | "audio" | "documento" | "etiqueta_motor"
@@ -142,6 +144,26 @@ export async function buscarMotor(
   return response.json()
 }
 
+export interface OcorrenciaResumo {
+  id: number
+  cliente_nome: string
+  status: StatusOcorrencia
+  data_abertura: string
+  numero_rat: string | null
+  tem_laudo: boolean
+}
+
+export interface MotorHistorico {
+  total: number
+  ocorrencias: OcorrenciaResumo[]
+}
+
+export async function buscarHistoricoMotor(motorId: number): Promise<MotorHistorico> {
+  const response = await apiFetch(`/motores/${motorId}/ocorrencias`)
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
 // 409 (duplicado) vem como ApiError com detail { campo, mensagem }.
 export async function criarMotor(dados: MotorNovo): Promise<Motor> {
   const response = await apiFetch("/motores", {
@@ -157,6 +179,7 @@ export async function criarOcorrencia(dados: {
   motor_id: number
   cliente_nome: string
   relato_tecnico: string
+  numero_rat?: string | null
 }): Promise<Ocorrencia> {
   const response = await apiFetch("/ocorrencias", {
     method: "POST",
@@ -240,4 +263,134 @@ export async function login(email: string, senha: string): Promise<TokenResponse
   }
 
   return response.json()
+}
+
+
+// --- Painel do analista: IA, status, laudo e exclusão ---------------------------------
+
+export interface CasoParecido {
+  rat: string
+  bobinagem_estator: boolean
+  rolamento: boolean
+  similaridade: number
+  lote: number
+}
+
+export interface ScoresIA {
+  bobinagem_estator: number
+  rolamento: number
+}
+
+export interface FonteTexto {
+  disponivel: boolean
+  motivo: string | null
+  scores: ScoresIA | null
+  // Só vêm logo após uma análise nova (não são gravados).
+  casos_parecidos: CasoParecido[]
+}
+
+export interface FonteFoto {
+  disponivel: boolean
+  motivo: string | null
+  n_fotos: number | null
+  scores: ScoresIA | null
+}
+
+export interface SugestaoIA {
+  tipo_falha_id: number
+  nome: string
+  confianca: number
+}
+
+export interface PreDiagnostico {
+  ocorrencia_id: number
+  gerado_em: string
+  texto: FonteTexto
+  foto: FonteFoto
+  sugestao: SugestaoIA | null
+  aviso: string
+}
+
+export interface LaudoNovo {
+  tipo_falha_id: number
+  garantia_procedente: boolean
+  desfecho: Desfecho
+  detalhes_desfecho?: string | null
+}
+
+export interface Laudo {
+  id: number
+  ocorrencia_id: number
+  numero_laudo: string
+  data_emissao: string
+  analista: { id: number; nome: string }
+  tipo_falha: { id: number; nome: string }
+  garantia_procedente: boolean
+  desfecho: Desfecho
+  detalhes_desfecho: string | null
+  arquivo_pdf: string | null
+  gera_pdf: boolean
+  ia: string | null
+}
+
+async function postVazio<T>(path: string): Promise<T> {
+  const response = await apiFetch(path, { method: "POST" })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export const analisarComIA = (id: number | string) =>
+  postVazio<PreDiagnostico>(`/ocorrencias/${id}/pre-diagnostico`)
+
+export async function getPreDiagnostico(id: number | string): Promise<PreDiagnostico | null> {
+  const response = await apiFetch(`/ocorrencias/${id}/pre-diagnostico`)
+  if (response.status === 404) return null
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+// Devolvem a ocorrência sem as evidências (OcorrenciaRead).
+export const assumirAnalise = (id: number | string) =>
+  postVazio<Ocorrencia>(`/ocorrencias/${id}/assumir`)
+export const aguardarInformacao = (id: number | string) =>
+  postVazio<Ocorrencia>(`/ocorrencias/${id}/aguardar-informacao`)
+export const retomarAnalise = (id: number | string) =>
+  postVazio<Ocorrencia>(`/ocorrencias/${id}/retomar`)
+
+export async function emitirLaudo(id: number | string, dados: LaudoNovo): Promise<Laudo> {
+  const response = await apiFetch(`/ocorrencias/${id}/laudo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export async function getLaudo(id: number | string): Promise<Laudo | null> {
+  const response = await apiFetch(`/ocorrencias/${id}/laudo`)
+  if (response.status === 404) return null
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export async function excluirOcorrencia(
+  id: number | string
+): Promise<{ excluida: boolean; ocorrencia_id: number; arquivos_removidos: boolean }> {
+  const response = await apiFetch(`/ocorrencias/${id}`, { method: "DELETE" })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+// Mensagem legível de um erro de chamada à API.
+export function mensagemDaApi(erro: unknown, padrao: string): string {
+  if (erro instanceof ApiError) {
+    const d = erro.detail
+    if (typeof d === "string" && d) return d
+    if (Array.isArray(d) && typeof d[0]?.msg === "string") {
+      return String(d[0].msg).replace(/^Value error, /, "")
+    }
+    return padrao
+  }
+  return "Não foi possível conectar ao servidor. Verifique sua conexão."
 }

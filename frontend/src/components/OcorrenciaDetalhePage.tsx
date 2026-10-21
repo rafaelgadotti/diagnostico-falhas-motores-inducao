@@ -1,11 +1,28 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { ArrowLeft, FileCheck, ImageOff, TriangleAlert } from "lucide-react"
+import {
+  ArrowLeft,
+  FileCheck,
+  ImageOff,
+  LoaderCircle,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react"
 
+import { AnaliseIACard } from "@/components/AnaliseIACard"
+import { ExcluirOcorrenciaDialog } from "@/components/ExcluirOcorrenciaDialog"
+import { Mensagem } from "@/components/Mensagem"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   Select,
   SelectContent,
@@ -19,20 +36,35 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import {
   API_BASE_URL,
+  ApiError,
+  aguardarInformacao,
+  assumirAnalise,
+  emitirLaudo,
+  excluirOcorrencia,
+  getLaudo,
   getOcorrencia,
+  getPreDiagnostico,
   getTiposFalha,
+  mensagemDaApi,
+  retomarAnalise,
   type CategoriaFalha,
   type Desfecho,
   type Evidencia,
+  type Laudo,
+  type Ocorrencia,
   type OcorrenciaDetalhe,
+  type PerfilUsuario,
+  type PreDiagnostico,
   type TipoFalha,
 } from "@/lib/api"
 import {
+  codigoComRat,
   codigoOcorrencia,
   formatarData,
   statusConfig,
   tituloMotor,
 } from "@/lib/ocorrencias"
+import { podeEscrever } from "@/lib/perfis"
 import { cn, iniciais } from "@/lib/utils"
 
 const categoriaLabels: Record<CategoriaFalha, string> = {
@@ -61,33 +93,85 @@ function nomeArquivo(caminho: string): string {
   return caminho.split(/[\\/]/).pop() || caminho
 }
 
+type DadosTela = {
+  ocorrencia: OcorrenciaDetalhe
+  tiposFalha: TipoFalha[]
+  preDiag: PreDiagnostico | null
+  laudo: Laudo | null
+}
+
 type Carga =
   | { estado: "carregando" }
   | { estado: "erro" }
-  | { estado: "pronto"; ocorrencia: OcorrenciaDetalhe; tiposFalha: TipoFalha[] }
+  | ({ estado: "pronto" } & DadosTela)
 
-export function OcorrenciaDetalhePage() {
-  const { id = "" } = useParams()
-  // A key garante estado limpo (carga e formulário) ao trocar de ocorrência.
-  return <Detalhe key={id} id={id} />
+type OrigemTipo = "ia" | "analista" | null
+
+// Ocorrência, tipos de falha, pré-diagnóstico e laudo, em paralelo. O pré-diagnóstico é
+// complementar: se falhar (que não seja um 404), a tela segue sem ele.
+function carregarTela(id: string): Promise<DadosTela> {
+  return Promise.all([
+    getOcorrencia(id),
+    getTiposFalha(),
+    getPreDiagnostico(id).catch(() => null),
+    getLaudo(id),
+  ]).then(([ocorrencia, tiposFalha, preDiag, laudo]) => ({ ocorrencia, tiposFalha, preDiag, laudo }))
 }
 
-function Detalhe({ id }: { id: string }) {
+export function OcorrenciaDetalhePage({ perfil }: { perfil: PerfilUsuario }) {
+  const { id = "" } = useParams()
+  // A key garante estado limpo (carga e formulário) ao trocar de ocorrência.
+  return <Detalhe key={id} id={id} perfil={perfil} />
+}
+
+function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   const navigate = useNavigate()
   const [carga, setCarga] = useState<Carga>({ estado: "carregando" })
   const [tentativa, setTentativa] = useState(0)
   const [fotoAberta, setFotoAberta] = useState<Evidencia | null>(null)
 
   const [tipoFalhaId, setTipoFalhaId] = useState<string | null>(null)
+  const [tipoOrigem, setTipoOrigem] = useState<OrigemTipo>(null)
+  const origemRef = useRef<OrigemTipo>(null)
   const [parecer, setParecer] = useState<Parecer | null>(null)
   const [desfecho, setDesfecho] = useState<Desfecho | null>(null)
   const [observacoes, setObservacoes] = useState("")
 
+  const [acaoEmCurso, setAcaoEmCurso] = useState<string | null>(null)
+  const [erroAcao, setErroAcao] = useState<string | null>(null)
+  const [avisoTopo, setAvisoTopo] = useState<string | null>(null)
+  const [confirmando, setConfirmando] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+
+  const [excluindoAberto, setExcluindoAberto] = useState(false)
+  const [excluindo, setExcluindo] = useState(false)
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null)
+
+  const escreve = podeEscrever(perfil)
+  const ehAdmin = perfil === "admin"
+
+  // Pré-seleciona o tipo sugerido, mas nunca sobrescreve uma escolha do analista.
+  function aplicarSugestao(p: PreDiagnostico | null) {
+    const s = p?.sugestao
+    if (!s || origemRef.current === "analista") return
+    origemRef.current = "ia"
+    setTipoOrigem("ia")
+    setTipoFalhaId(String(s.tipo_falha_id))
+  }
+
+  function escolherTipo(valor: string | null) {
+    origemRef.current = "analista"
+    setTipoOrigem("analista")
+    setTipoFalhaId(valor)
+  }
+
   useEffect(() => {
     let cancelado = false
-    Promise.all([getOcorrencia(id), getTiposFalha()])
-      .then(([ocorrencia, tiposFalha]) => {
-        if (!cancelado) setCarga({ estado: "pronto", ocorrencia, tiposFalha })
+    carregarTela(id)
+      .then((dados) => {
+        if (cancelado) return
+        setCarga({ estado: "pronto", ...dados })
+        aplicarSugestao(dados.preDiag)
       })
       .catch(() => {
         if (!cancelado) setCarga({ estado: "erro" })
@@ -100,6 +184,17 @@ function Detalhe({ id }: { id: string }) {
   function tentarNovamente() {
     setCarga({ estado: "carregando" })
     setTentativa((t) => t + 1)
+  }
+
+  // Recarrega sem piscar o esqueleto (depois de uma ação ou de um 409).
+  async function recarregar() {
+    try {
+      const dados = await carregarTela(id)
+      setCarga({ estado: "pronto", ...dados })
+      aplicarSugestao(dados.preDiag)
+    } catch {
+      // mantém o que já está na tela
+    }
   }
 
   const tiposFalha = useMemo(
@@ -118,7 +213,81 @@ function Detalhe({ id }: { id: string }) {
     [tiposFalha]
   )
 
-  const podeEmitir = tipoFalhaId !== null && parecer !== null
+  async function mudarStatus(nome: string, chamar: (id: string) => Promise<Ocorrencia>) {
+    if (acaoEmCurso) return
+    setAcaoEmCurso(nome)
+    setErroAcao(null)
+    setAvisoTopo(null)
+    try {
+      const nova = await chamar(id)
+      setCarga((atual) =>
+        atual.estado === "pronto"
+          ? { ...atual, ocorrencia: { ...atual.ocorrencia, ...nova } }
+          : atual
+      )
+    } catch (e) {
+      setErroAcao(mensagemDaApi(e, "Não foi possível atualizar o status."))
+      if (e instanceof ApiError && e.status === 409) await recarregar()
+    } finally {
+      setAcaoEmCurso(null)
+    }
+  }
+
+  async function confirmarEmissao() {
+    if (enviando || tipoFalhaId === null || parecer === null || desfecho === null) return
+    setEnviando(true)
+    setErroAcao(null)
+    try {
+      await emitirLaudo(id, {
+        tipo_falha_id: Number(tipoFalhaId),
+        garantia_procedente: parecer === "procedente",
+        desfecho,
+        detalhes_desfecho: observacoes.trim() || null,
+      })
+      setConfirmando(false)
+      await recarregar()
+    } catch (e) {
+      setConfirmando(false)
+      if (e instanceof ApiError && e.status === 409) {
+        setAvisoTopo(
+          "Já existe laudo ou decisão registrada para esta ocorrência. A tela foi recarregada."
+        )
+        await recarregar()
+      } else {
+        setErroAcao(mensagemDaApi(e, "Não foi possível registrar a decisão."))
+      }
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  async function confirmarExclusao() {
+    if (excluindo) return
+    setExcluindo(true)
+    setErroExclusao(null)
+    try {
+      await excluirOcorrencia(id)
+      navigate("/", { state: { aviso: `Ocorrência ${codigoOcorrencia(Number(id))} excluída.` } })
+    } catch (e) {
+      setErroExclusao(mensagemDaApi(e, "Não foi possível excluir a ocorrência."))
+      setExcluindo(false)
+    }
+  }
+
+  const pronto = carga.estado === "pronto" ? carga : null
+  const status = pronto?.ocorrencia.status
+  const laudo = pronto?.laudo ?? null
+  const concluida = status === "concluida"
+  const sugestao = pronto?.preDiag?.sugestao ?? null
+
+  const desfechoOk = desfecho !== null
+  const podeEmitir = tipoFalhaId !== null && parecer !== null && desfechoOk
+  const rotuloFinal = parecer === "procedente" ? "Registrar decisão" : "Emitir laudo"
+  const faltas = [
+    tipoFalhaId === null && "o tipo de falha",
+    parecer === null && "o parecer",
+    !desfechoOk && "o desfecho",
+  ].filter(Boolean)
 
   return (
     <div className="mx-auto flex w-full max-w-400 flex-col gap-3.5 p-8">
@@ -139,9 +308,9 @@ function Detalhe({ id }: { id: string }) {
       {carga.estado === "erro" && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-300"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive bg-destructive/10 px-4 py-3 text-sm text-destructive"
         >
-          <TriangleAlert className="size-4 shrink-0 text-red-600 dark:text-red-400" />
+          <TriangleAlert className="size-4 shrink-0" />
           <span className="flex-1">
             Não foi possível carregar a ocorrência. Verifique se ela existe e se o
             servidor está em execução.
@@ -152,124 +321,264 @@ function Detalhe({ id }: { id: string }) {
         </div>
       )}
 
-      {carga.estado === "pronto" && (
+      {pronto && (
         <>
-          <Cabecalho ocorrencia={carga.ocorrencia} />
+          <Cabecalho ocorrencia={pronto.ocorrencia} />
 
-          <MotorEtiqueta ocorrencia={carga.ocorrencia} onAbrir={setFotoAberta} />
+          {avisoTopo && <Mensagem tipo="info">{avisoTopo}</Mensagem>}
+
+          <MotorEtiqueta ocorrencia={pronto.ocorrencia} onAbrir={setFotoAberta} />
 
           <section className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
             <div className="rounded-xl border bg-card px-5 py-4">
               <h2 className={rotuloClasse}>Relato do técnico</h2>
               <p className="mt-3 text-[13px] leading-relaxed whitespace-pre-wrap">
-                {carga.ocorrencia.relato_tecnico}
+                {pronto.ocorrencia.relato_tecnico}
               </p>
             </div>
             <Evidencias
-              evidencias={carga.ocorrencia.evidencias}
+              evidencias={pronto.ocorrencia.evidencias}
               onAbrir={setFotoAberta}
             />
           </section>
 
-          <section className="rounded-xl border bg-card px-5 py-4">
-            <h2 className={rotuloClasse}>Diagnóstico e Parecer</h2>
+          {((escreve && laudo === null && !concluida) || pronto.preDiag) && (
+            <AnaliseIACard
+              ocorrenciaId={pronto.ocorrencia.id}
+              resultado={pronto.preDiag}
+              podeAnalisar={escreve && laudo === null && !concluida}
+              onResultado={(r) => {
+                setCarga((atual) => (atual.estado === "pronto" ? { ...atual, preDiag: r } : atual))
+                aplicarSugestao(r)
+              }}
+            />
+          )}
 
-            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Campo rotulo="Tipo de Falha" htmlFor="tipo-falha">
-                <Select
-                  value={tipoFalhaId}
-                  items={tipoFalhaItems}
-                  onValueChange={(valor) => setTipoFalhaId((valor as string | null) ?? null)}
-                >
-                  <SelectTrigger id="tipo-falha" className="h-8.5 w-full bg-card text-[13px]">
-                    <SelectValue placeholder="Selecione o tipo de falha" />
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false} align="start">
-                    {tiposFalha.length === 0 && (
-                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                        Nenhum tipo de falha cadastrado.
-                      </div>
-                    )}
-                    {(Object.keys(categoriaLabels) as CategoriaFalha[])
-                      .filter((c) => tiposPorCategoria[c].length > 0)
-                      .map((c) => (
-                        <SelectGroup key={c}>
-                          <SelectLabel>{categoriaLabels[c]}</SelectLabel>
-                          {tiposPorCategoria[c].map((t) => (
-                            <SelectItem key={t.id} value={String(t.id)}>
-                              {t.nome}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </Campo>
+          {laudo ? (
+            <LaudoCard laudo={laudo} />
+          ) : escreve && !concluida ? (
+            <section className="rounded-xl border bg-card px-5 py-4">
+              <h2 className={rotuloClasse}>Diagnóstico e parecer</h2>
 
-              <Campo rotulo="Parecer da garantia">
-                <div role="group" aria-label="Parecer da garantia" className="flex gap-2">
-                  {(["procedente", "improcedente"] as const).map((opcao) => (
-                    <Button
-                      key={opcao}
-                      variant={parecer === opcao ? "default" : "outline"}
-                      aria-pressed={parecer === opcao}
-                      className="h-8.5 flex-1 text-[13px]"
-                      onClick={() => setParecer(opcao)}
-                    >
-                      {opcao === "procedente" ? "Procedente" : "Improcedente"}
-                    </Button>
-                  ))}
-                </div>
-              </Campo>
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Campo rotulo="Tipo de falha" htmlFor="tipo-falha">
+                  <Select
+                    value={tipoFalhaId}
+                    items={tipoFalhaItems}
+                    onValueChange={(valor) => escolherTipo((valor as string | null) ?? null)}
+                  >
+                    <SelectTrigger id="tipo-falha" className="h-8.5 w-full bg-card text-[13px]">
+                      <SelectValue placeholder="Selecione o tipo de falha" />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false} align="start">
+                      {tiposFalha.length === 0 && (
+                        <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                          Nenhum tipo de falha cadastrado.
+                        </div>
+                      )}
+                      {(Object.keys(categoriaLabels) as CategoriaFalha[])
+                        .filter((c) => tiposPorCategoria[c].length > 0)
+                        .map((c) => (
+                          <SelectGroup key={c}>
+                            <SelectLabel>{categoriaLabels[c]}</SelectLabel>
+                            {tiposPorCategoria[c].map((t) => (
+                              <SelectItem key={t.id} value={String(t.id)}>
+                                {t.nome}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  {tipoFalhaId !== null && sugestao && tipoOrigem !== null && (
+                    <span className="w-fit rounded-md border bg-muted/40 px-2 py-0.5 text-[10.5px] text-muted-foreground">
+                      {tipoOrigem === "ia"
+                        ? "Sugerido pela IA"
+                        : String(sugestao.tipo_falha_id) === tipoFalhaId
+                          ? "Igual à sugestão da IA"
+                          : "Diferente da sugestão da IA"}
+                    </span>
+                  )}
+                </Campo>
 
-              <Campo rotulo="Desfecho" htmlFor="desfecho">
-                <Select
-                  value={desfecho}
-                  items={desfechoItems}
-                  onValueChange={(valor) => setDesfecho((valor as Desfecho | null) ?? null)}
-                >
-                  <SelectTrigger id="desfecho" className="h-8.5 w-full bg-card text-[13px]">
-                    <SelectValue placeholder="Selecione o desfecho" />
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false} align="start">
-                    {Object.entries(desfechoItems).map(([valor, label]) => (
-                      <SelectItem key={valor} value={valor}>
-                        {label}
-                      </SelectItem>
+                <Campo rotulo="Parecer da garantia">
+                  <div role="group" aria-label="Parecer da garantia" className="flex gap-2">
+                    {(["procedente", "improcedente"] as const).map((opcao) => (
+                      <Button
+                        key={opcao}
+                        variant={parecer === opcao ? "default" : "outline"}
+                        aria-pressed={parecer === opcao}
+                        className="h-8.5 flex-1 text-[13px]"
+                        onClick={() => setParecer(opcao)}
+                      >
+                        {opcao === "procedente" ? "Procedente" : "Improcedente"}
+                      </Button>
                     ))}
-                  </SelectContent>
-                </Select>
-              </Campo>
+                  </div>
+                </Campo>
 
-              <Campo rotulo="Observações" htmlFor="observacoes" className="md:col-span-2">
-                <Textarea
-                  id="observacoes"
-                  value={observacoes}
-                  onChange={(e) => setObservacoes(e.target.value)}
-                  placeholder="Detalhes adicionais sobre o diagnóstico..."
-                  className="min-h-24 text-[13px] md:text-[13px]"
-                />
-              </Campo>
+                <Campo rotulo="Desfecho" htmlFor="desfecho">
+                  <Select
+                    value={desfecho}
+                    items={desfechoItems}
+                    onValueChange={(valor) => setDesfecho((valor as Desfecho | null) ?? null)}
+                  >
+                    <SelectTrigger id="desfecho" className="h-8.5 w-full bg-card text-[13px]">
+                      <SelectValue placeholder="Selecione o desfecho" />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false} align="start">
+                      {Object.entries(desfechoItems).map(([valor, label]) => (
+                        <SelectItem key={valor} value={valor}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Campo>
+
+                <Campo rotulo="Observações" htmlFor="observacoes" className="md:col-span-2">
+                  <Textarea
+                    id="observacoes"
+                    value={observacoes}
+                    onChange={(e) => setObservacoes(e.target.value)}
+                    placeholder="Detalhes adicionais sobre o diagnóstico..."
+                    className="min-h-24 text-[13px] md:text-[13px]"
+                  />
+                </Campo>
+              </div>
+
+              {erroAcao && (
+                <Mensagem tipo="erro" className="mt-4">
+                  {erroAcao}
+                </Mensagem>
+              )}
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <div className="flex flex-wrap gap-2">
+                  {status === "aberta" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs"
+                      disabled={acaoEmCurso !== null}
+                      onClick={() => mudarStatus("assumir", assumirAnalise)}
+                    >
+                      {acaoEmCurso === "assumir" && <LoaderCircle className="size-3.5 animate-spin" />}
+                      Assumir análise
+                    </Button>
+                  )}
+                  {(status === "aberta" || status === "em_analise") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs"
+                      disabled={acaoEmCurso !== null}
+                      onClick={() => mudarStatus("aguardar", aguardarInformacao)}
+                    >
+                      {acaoEmCurso === "aguardar" && <LoaderCircle className="size-3.5 animate-spin" />}
+                      Aguardar informação
+                    </Button>
+                  )}
+                  {status === "aguardando_info" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs"
+                      disabled={acaoEmCurso !== null}
+                      onClick={() => mudarStatus("retomar", retomarAnalise)}
+                    >
+                      {acaoEmCurso === "retomar" && <LoaderCircle className="size-3.5 animate-spin" />}
+                      Retomar análise
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  {!podeEmitir ? (
+                    <span className="text-xs text-muted-foreground">
+                      Falta: {faltas.join(", ")}.
+                    </span>
+                  ) : (
+                    parecer === "procedente" && (
+                      <span className="text-xs text-muted-foreground">
+                        Garantia procedente não gera laudo em PDF.
+                      </span>
+                    )
+                  )}
+                  <Button
+                    className="h-8.5 gap-2 px-3.5 text-xs font-semibold"
+                    disabled={!podeEmitir || enviando}
+                    onClick={() => setConfirmando(true)}
+                  >
+                    <FileCheck className="size-4" />
+                    {rotuloFinal}
+                  </Button>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-xl border bg-card px-5 py-4">
+              <h2 className={rotuloClasse}>Diagnóstico e parecer</h2>
+              <p className="mt-3 text-[13px] text-muted-foreground">
+                {concluida
+                  ? "Ocorrência concluída."
+                  : "Ainda sem decisão registrada."}
+              </p>
+            </section>
+          )}
+
+          {ehAdmin && (
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+              {laudo || concluida ? (
+                <span className="text-xs text-muted-foreground">
+                  Ocorrência com laudo não pode ser excluída.
+                </span>
+              ) : (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="gap-1.5 text-xs"
+                  onClick={() => {
+                    setErroExclusao(null)
+                    setExcluindoAberto(true)
+                  }}
+                >
+                  <Trash2 className="size-3.5" />
+                  Excluir ocorrência
+                </Button>
+              )}
             </div>
-          </section>
-
-          <footer className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
-            {!podeEmitir && (
-              <span className="text-xs text-muted-foreground">
-                Selecione o tipo de falha e o parecer para emitir o laudo.
-              </span>
-            )}
-            <Button
-              className="h-8.5 gap-2 px-3.5 text-xs font-semibold"
-              disabled={!podeEmitir}
-              onClick={() => alert("Em breve: geração do laudo")}
-            >
-              <FileCheck className="size-4" />
-              Emitir Laudo
-            </Button>
-          </footer>
+          )}
         </>
       )}
+
+      <Dialog open={confirmando} onOpenChange={(a) => !a && !enviando && setConfirmando(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{rotuloFinal}?</DialogTitle>
+            <DialogDescription>Depois de emitido, não pode ser alterado.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={enviando} onClick={() => setConfirmando(false)}>
+              Cancelar
+            </Button>
+            <Button disabled={enviando} onClick={confirmarEmissao} className="gap-1.5">
+              {enviando && <LoaderCircle className="size-4 animate-spin" />}
+              Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ExcluirOcorrenciaDialog
+        key={excluindoAberto ? "aberto" : "fechado"}
+        codigo={codigoOcorrencia(Number(id))}
+        aberto={excluindoAberto}
+        excluindo={excluindo}
+        erro={erroExclusao}
+        onFechar={() => setExcluindoAberto(false)}
+        onConfirmar={confirmarExclusao}
+      />
 
       <Dialog
         open={fotoAberta !== null}
@@ -296,6 +605,40 @@ function Detalhe({ id }: { id: string }) {
   )
 }
 
+// Laudo ou decisão já registrados: o formulário vira leitura.
+function LaudoCard({ laudo }: { laudo: Laudo }) {
+  const dados: [string, string][] = [
+    ["Data", formatarData(laudo.data_emissao)],
+    ["Analista", laudo.analista.nome],
+    ["Tipo de falha", laudo.tipo_falha.nome],
+    ["Garantia", laudo.garantia_procedente ? "Procedente" : "Improcedente"],
+    ["Desfecho", desfechoItems[laudo.desfecho]],
+  ]
+  return (
+    <section className="rounded-xl border bg-card px-5 py-4">
+      <h2 className={rotuloClasse}>
+        {laudo.garantia_procedente ? "Decisão registrada" : `Laudo ${laudo.numero_laudo}`}
+      </h2>
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-5">
+        {dados.map(([rotulo, valor]) => (
+          <div key={rotulo}>
+            <dt className="text-[10px] text-muted-foreground">{rotulo}</dt>
+            <dd className="mt-0.5 text-[13px]">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {laudo.detalhes_desfecho && (
+        <div className="mt-4">
+          <div className="text-[10px] text-muted-foreground">Observações</div>
+          <p className="mt-0.5 text-[13px] leading-relaxed whitespace-pre-wrap">
+            {laudo.detalhes_desfecho}
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Cabecalho({ ocorrencia: o }: { ocorrencia: OcorrenciaDetalhe }) {
   const status = statusConfig[o.status]
 
@@ -315,7 +658,7 @@ function Cabecalho({ ocorrencia: o }: { ocorrencia: OcorrenciaDetalhe }) {
         </Badge>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="font-mono text-[11px]">{codigoOcorrencia(o.id)}</span>
+        <span className="font-mono text-[11px]">{codigoComRat(o)}</span>
         <span aria-hidden>·</span>
         <span className="flex items-center gap-1.5">
           <Avatar className="size-4.5">
@@ -364,7 +707,7 @@ function MotorEtiqueta({
     ["Cód. SAP WEG", m.codigo_sap_weg],
   ]
   const dados: [string, string][] = [
-    ["Código da bomba", m.codigo_produto_famac || "—"],
+    ["Código da motobomba", m.codigo_produto_famac || "—"],
     ["Nº da OP", m.numero_op || "—"],
     ...opcionais.filter((par): par is [string, string] => !!par[1]),
   ]
@@ -383,7 +726,7 @@ function MotorEtiqueta({
         </dl>
       </div>
       <div className="w-full sm:w-44">
-        <h2 className={rotuloClasse}>Etiqueta do Motor</h2>
+        <h2 className={rotuloClasse}>Etiqueta da motobomba</h2>
         <div className="mt-3">
           {etiqueta ? (
             <Miniatura
@@ -393,7 +736,7 @@ function MotorEtiqueta({
             />
           ) : (
             <div className="flex aspect-4/3 w-full items-center justify-center rounded-lg border border-dashed px-3 text-center text-[11px] text-muted-foreground">
-              Nenhuma etiqueta enviada.
+              Nenhuma etiqueta da motobomba enviada.
             </div>
           )}
         </div>

@@ -29,6 +29,11 @@
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
     --color-muted: var(--muted);
+    --color-sidebar-hover: var(--sidebar-hover);
+    --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+    --color-sidebar-avatar: var(--sidebar-avatar);
+    --color-sidebar-avatar-foreground: var(--sidebar-avatar-foreground);
+    --color-table-header: var(--table-header);
     --color-secondary-foreground: var(--secondary-foreground);
     --color-secondary: var(--secondary);
     --color-primary-foreground: var(--primary-foreground);
@@ -49,7 +54,7 @@
 }
 
 :root {
-    --background: #f5f7f6;
+    --background: #e8f0ed;
     --foreground: #0b1210;
     --card: #ffffff;
     --card-foreground: #0b1210;
@@ -57,15 +62,15 @@
     --popover-foreground: #0b1210;
     --primary: #006557;
     --primary-foreground: #ffffff;
-    --secondary: #eaf0ee;
+    --secondary: #e3ede9;
     --secondary-foreground: #0b1210;
-    --muted: #eaf0ee;
-    --muted-foreground: #55655f;
-    --accent: #eaf0ee;
+    --muted: #e3ede9;
+    --muted-foreground: #3a4742;
+    --accent: #e3ede9;
     --accent-foreground: #0b1210;
     --destructive: #c4161c;
-    --border: #d9e2df;
-    --input: #d9e2df;
+    --border: #9aa9a3;
+    --input: #7c8b85;
     --ring: #006557;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
@@ -73,14 +78,19 @@
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.625rem;
-    --sidebar: #ffffff;
-    --sidebar-foreground: #0b1210;
+    --sidebar: #006557;
+    --sidebar-foreground: #ffffff;
     --sidebar-primary: #006557;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: rgba(0, 101, 87, 0.1);
-    --sidebar-accent-foreground: #006557;
-    --sidebar-border: #d9e2df;
+    --sidebar-accent: rgba(255, 255, 255, 0.16);
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgba(255, 255, 255, 0.2);
     --sidebar-ring: #006557;
+    --sidebar-hover: rgba(255, 255, 255, 0.1);
+    --sidebar-muted-foreground: #cfe5df;
+    --sidebar-avatar: #ffffff;
+    --sidebar-avatar-foreground: #006557;
+    --table-header: #eef5f2;
 }
 
 .dark {
@@ -115,6 +125,27 @@
     --sidebar-accent-foreground: #00967f;
     --sidebar-border: rgba(255, 255, 255, 0.1);
     --sidebar-ring: #00967f;
+    --sidebar-hover: transparent;
+    --sidebar-muted-foreground: rgba(242, 247, 246, 0.6);
+    --sidebar-avatar: #00967f;
+    --sidebar-avatar-foreground: #ffffff;
+    --table-header: transparent;
+}
+
+/* Legibilidade do tema claro (o escuro não é afetado). Fora de @layer para vencer as
+   utilidades de opacidade dos componentes ui (disabled:opacity-50). */
+:root:not(.dark) input::placeholder,
+:root:not(.dark) textarea::placeholder {
+    color: #5a6762;
+    opacity: 1;
+}
+:root:not(.dark) [data-slot="button"]:disabled,
+:root:not(.dark) input:disabled,
+:root:not(.dark) textarea:disabled {
+    opacity: 1;
+    background-color: var(--muted);
+    color: var(--muted-foreground);
+    border-color: var(--border);
 }
 
 @layer base {

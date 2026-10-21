@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useLocation, useNavigate } from "react-router-dom"
 import {
   CircleCheck,
   Clock,
@@ -38,7 +38,7 @@ import {
 } from "@/lib/api"
 import { podeEscrever } from "@/lib/perfis"
 import {
-  codigoOcorrencia,
+  codigoComRat,
   formatarData,
   parseDataUtc,
   statusConfig,
@@ -65,7 +65,7 @@ function diasDesde(iso: string): number {
 }
 
 function semAtualizacao(o: Ocorrencia): boolean {
-  return o.status === "aberta" && diasDesde(o.data_abertura) > DIAS_SEM_ATUALIZACAO
+  return o.status !== "concluida" && diasDesde(o.atualizada_em) > DIAS_SEM_ATUALIZACAO
 }
 
 function normalizar(texto: string): string {
@@ -87,10 +87,19 @@ type Carga =
 
 export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  // Aviso vindo de outra tela (ex.: ocorrência excluída); some ao recarregar a página.
+  const [avisoRecebido] = useState<string | null>(
+    () => (location.state as { aviso?: string } | null)?.aviso ?? null
+  )
   const [carga, setCarga] = useState<Carga>({ estado: "carregando" })
   const [tentativa, setTentativa] = useState(0)
   const [busca, setBusca] = useState("")
   const [filtro, setFiltro] = useState<FiltroStatus>("todos")
+
+  useEffect(() => {
+    if (avisoRecebido) window.history.replaceState({}, "")
+  }, [avisoRecebido])
 
   useEffect(() => {
     let cancelado = false
@@ -141,6 +150,7 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
       const termoSemPonto = semPontuacao(termo)
       return [
         o.cliente_nome,
+        o.numero_rat,
         m.modelo,
         m.numero_serie,
         m.codigo_produto_famac,
@@ -212,10 +222,19 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
         />
       </section>
 
+      {avisoRecebido && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 rounded-lg border bg-muted/40 px-3.5 py-2 text-xs"
+        >
+          {avisoRecebido}
+        </div>
+      )}
+
       {carga.estado === "erro" && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-500/30 bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-500/10 dark:text-red-300"
+          className="flex flex-wrap items-center gap-3 rounded-xl border border-red-400 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"
         >
           <TriangleAlert className="size-4 shrink-0 text-red-600 dark:text-red-400" />
           <span className="flex-1">
@@ -229,7 +248,7 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
       )}
 
       {totalSemAtualizacao > 0 && (
-        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-amber-500/40 bg-amber-50 px-3.5 py-2 text-xs text-amber-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300">
+        <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-amber-500 bg-amber-50 px-3.5 py-2 text-xs text-amber-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300">
           <TriangleAlert className="size-3.5 shrink-0 text-amber-600 dark:text-orange-400" />
           {totalSemAtualizacao}{" "}
           {totalSemAtualizacao === 1 ? "ocorrência sem atualização" : "ocorrências sem atualização"}{" "}
@@ -243,8 +262,8 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
           <Input
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar cliente, bomba ou OP..."
-            aria-label="Buscar por cliente, código da bomba ou OP"
+            placeholder="Buscar cliente, motobomba ou OP..."
+            aria-label="Buscar por cliente, código da motobomba ou OP"
             className="h-8.5 rounded-lg bg-card pl-9 text-[13px]"
           />
         </div>
@@ -275,7 +294,7 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
             <TableRow className="hover:bg-transparent">
               <HeadCell className="w-[30%]">Cliente</HeadCell>
               <HeadCell className="w-[14%]">Motor</HeadCell>
-              <HeadCell className="w-[21%]">Técnico responsável</HeadCell>
+              <HeadCell className="w-[21%]">Registrado por</HeadCell>
               <HeadCell className="w-[16%]">Status</HeadCell>
               <HeadCell className="w-[19%]">Data de abertura</HeadCell>
             </TableRow>
@@ -314,7 +333,7 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
         </Table>
 
         {carga.estado === "pronto" && (
-          <div className="flex items-center justify-between gap-3 border-t px-5 py-3">
+          <div className="flex items-center justify-between gap-3 border-t bg-table-header px-5 py-3">
             <span className="text-[10px] text-muted-foreground">
               {filtradas.length} de {ocorrencias.length} ocorrências
             </span>
@@ -429,7 +448,7 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
       >
         <div className="text-xs font-semibold">{o.cliente_nome}</div>
         <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-          {codigoOcorrencia(o.id)}
+          {codigoComRat(o)}
         </div>
       </TableCell>
       <TableCell className="px-4 py-3.25 first:pl-5 last:pr-5">
@@ -469,7 +488,7 @@ function LinhaOcorrencia({ ocorrencia: o }: { ocorrencia: Ocorrencia }) {
         <div className="text-[12.5px]">{formatarData(o.data_abertura)}</div>
         {atrasada && (
           <div className="mt-0.5 text-[10px] text-red-700 dark:text-red-400">
-            {diasDesde(o.data_abertura)} dias sem atualização
+            {diasDesde(o.atualizada_em)} dias sem atualização
           </div>
         )}
       </TableCell>
