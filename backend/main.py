@@ -1,30 +1,36 @@
 import json
 import logging
+import os
 import re
 import shutil
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from sqlalchemy import delete, func, select
+from fastapi.responses import FileResponse
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+import laudo_pdf
 import models
 from config import settings
 from database import get_db
 from ml import inferencia
 from schemas import (
+    ConcordanciaIA,
+    ContagemTipoFalha,
+    DashboardResposta,
     EvidenciaRead,
     ExclusaoResposta,
     FonteFoto,
     FonteTexto,
     LaudoCreate,
+    LaudoHistoricoItem,
     LaudoRead,
     LoginRequest,
     MotorCreate,
@@ -39,10 +45,12 @@ from schemas import (
     TipoFalhaRead,
     TipoFalhaResumo,
     TokenResponse,
+    UsuarioAtivoUpdate,
     UsuarioCreate,
     UsuarioRead,
     UsuarioResumo,
     normalizar_codigo_produto,
+    normalizar_email,
     normalizar_numero_op,
 )
 from security import (
@@ -78,7 +86,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -88,8 +96,18 @@ UPLOADS_DIR.mkdir(exist_ok=True)
 TAMANHO_MAXIMO_EVIDENCIA = 10 * 1024 * 1024
 TIPOS_IMAGEM_ACEITOS = {"image/jpeg", "image/png", "image/webp"}
 EXTENSAO_VALIDA = re.compile(r"\.[a-z0-9]{1,10}")
+NOME_TIPO_IMAGEM = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP"}
 
-app.mount("/uploads", StaticFiles(directory=UPLOADS_DIR), name="uploads")
+
+def tipo_pela_assinatura(inicio: bytes) -> str | None:
+    """Tipo de imagem pelos primeiros bytes do arquivo (assinatura), ou None se não for JPEG/PNG/WebP."""
+    if inicio.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if inicio.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(inicio) >= 12 and inicio[:4] == b"RIFF" and inicio[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 exigir_analista_ou_admin = exigir_perfil(
     models.PerfilUsuario.analista, models.PerfilUsuario.admin
@@ -99,6 +117,27 @@ exigir_analista_ou_admin = exigir_perfil(
 @app.get("/")
 def status():
     return {"status": "ok"}
+
+
+@app.get("/uploads/{caminho:path}")
+def servir_upload(
+    caminho: str,
+    _usuario: models.Usuario = Depends(get_usuario_atual),
+):
+    """Arquivos enviados (fotos, etiquetas, PDFs), só para quem está logado. Antes era estático e público."""
+    if ".." in re.split(r"[\\/]", caminho):
+        raise HTTPException(status_code=400, detail="Caminho inválido.")
+    raiz = UPLOADS_DIR.resolve()
+    try:
+        alvo = (raiz / caminho).resolve()
+    except (OSError, ValueError):
+        raise HTTPException(status_code=400, detail="Caminho inválido.")
+    # Também barra caminho absoluto ou com unidade (C:\...), que o "/" do pathlib aceitaria.
+    if not alvo.is_relative_to(raiz) or alvo == raiz:
+        raise HTTPException(status_code=400, detail="Caminho inválido.")
+    if not alvo.is_file():
+        raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+    return FileResponse(alvo, headers={"Cache-Control": "private, no-store"})
 
 
 CONSTRAINT_PAR_MOTOR = "uq_motores_codigo_produto_numero_op"
@@ -128,7 +167,7 @@ def criar_motor(
                 status_code=409,
                 detail={
                     "campo": "numero_op",
-                    "mensagem": "Já existe um motor com este código da motobomba e esta OP.",
+                    "mensagem": "Já existe uma motobomba com este código e esta OP.",
                 },
             )
         if constraint not in CAMPOS_UNICOS_MOTOR:
@@ -139,7 +178,7 @@ def criar_motor(
             status_code=409,
             detail={
                 "campo": campo,
-                "mensagem": f"Já existe um motor cadastrado com o {rotulo} '{valor}'.",
+                "mensagem": f"Já existe uma motobomba cadastrada com o {rotulo} '{valor}'.",
             },
         )
     db.refresh(novo_motor)
@@ -174,36 +213,88 @@ def buscar_motor(
         )
     )
     if motor is None:
-        raise HTTPException(status_code=404, detail="Motor não encontrado")
+        raise HTTPException(status_code=404, detail="Motobomba não encontrada")
     return motor
+
+
+MSG_EMAIL_DUPLICADO = "Já existe um usuário com este e-mail."
+
+
+@app.get("/usuarios", response_model=list[UsuarioRead])
+def listar_usuarios(
+    db: Session = Depends(get_db),
+    _admin: models.Usuario = Depends(exigir_admin),
+):
+    return db.scalars(select(models.Usuario).order_by(models.Usuario.nome, models.Usuario.id)).all()
 
 
 @app.post("/usuarios", response_model=UsuarioRead)
 def criar_usuario(
     usuario: UsuarioCreate,
     db: Session = Depends(get_db),
-    _admin: models.Usuario = Depends(exigir_admin),
+    admin: models.Usuario = Depends(exigir_admin),
 ):
+    # O e-mail já vem em minúsculas; a comparação também ignora maiúsculas dos usuários antigos.
+    existente = db.scalar(
+        select(models.Usuario.id).where(func.lower(models.Usuario.email) == usuario.email).limit(1)
+    )
+    if existente is not None:
+        raise HTTPException(status_code=409, detail={"campo": "email", "mensagem": MSG_EMAIL_DUPLICADO})
+
     dados_usuario = usuario.model_dump(exclude={"senha"})
-    novo_usuario = models.Usuario(**dados_usuario, senha_hash=hash_senha(usuario.senha))
+    novo_usuario = models.Usuario(**dados_usuario, senha_hash=hash_senha(usuario.senha), ativo=True)
     db.add(novo_usuario)
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail={"campo": "email", "mensagem": MSG_EMAIL_DUPLICADO})
+    # Sem senha nem e-mail no log.
+    registrar_auditoria(
+        db, admin.id, "usuario_criado", None, {"usuario_id": novo_usuario.id, "perfil": usuario.perfil.value}
+    )
     db.commit()
     db.refresh(novo_usuario)
     return novo_usuario
 
 
+@app.patch("/usuarios/{usuario_id}", response_model=UsuarioRead)
+def alterar_ativo_usuario(
+    usuario_id: int,
+    corpo: UsuarioAtivoUpdate,
+    db: Session = Depends(get_db),
+    admin: models.Usuario = Depends(exigir_admin),
+):
+    usuario = db.get(models.Usuario, usuario_id)
+    if usuario is None:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    if usuario.id == admin.id and not corpo.ativo:
+        raise HTTPException(status_code=400, detail="Você não pode desativar o seu próprio usuário.")
+    if usuario.ativo != corpo.ativo:
+        usuario.ativo = corpo.ativo
+        registrar_auditoria(
+            db,
+            admin.id,
+            "usuario_ativado" if corpo.ativo else "usuario_desativado",
+            None,
+            {"usuario_id": usuario.id},
+        )
+        db.commit()
+        db.refresh(usuario)
+    return usuario
+
+
 @app.post("/login", response_model=TokenResponse)
 def login(dados: LoginRequest, db: Session = Depends(get_db)):
-    usuario = db.query(models.Usuario).filter(models.Usuario.email == dados.email).first()
+    usuario = db.scalar(
+        select(models.Usuario).where(func.lower(models.Usuario.email) == normalizar_email(dados.email)).limit(1)
+    )
     if usuario is None or not verify_senha(dados.senha, usuario.senha_hash):
         raise HTTPException(status_code=401, detail="Email ou senha incorretos")
 
+    # Só depois da senha certa: não revela se um e-mail existe ou está desativado.
     if not usuario.ativo:
-        raise HTTPException(
-            status_code=401,
-            detail="Usuário inativo",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise HTTPException(status_code=403, detail="Usuário desativado. Procure um administrador.")
 
     token = criar_access_token({"sub": str(usuario.id)})
     return TokenResponse(access_token=token, usuario=usuario)
@@ -217,7 +308,7 @@ def criar_ocorrencia(
 ):
     motor = db.get(models.Motor, ocorrencia.motor_id)
     if motor is None:
-        raise HTTPException(status_code=404, detail="Motor não encontrado")
+        raise HTTPException(status_code=404, detail="Motobomba não encontrada")
 
     # O técnico responsável é sempre quem está autenticado, nunca o corpo da requisição.
     agora = datetime.utcnow()
@@ -273,6 +364,24 @@ def enviar_evidencia(
         raise HTTPException(
             status_code=415,
             detail="Apenas imagens são aceitas (JPEG, PNG ou WebP).",
+        )
+
+    # O content_type vem do navegador: confere também o conteúdo real (assinatura nos primeiros
+    # bytes) antes de gravar qualquer coisa no disco.
+    inicio = arquivo.file.read(12)
+    arquivo.file.seek(0)
+    tipo_real = tipo_pela_assinatura(inicio)
+    if tipo_real is None:
+        raise HTTPException(
+            status_code=400,
+            detail="O conteúdo do arquivo não é uma imagem JPEG, PNG ou WebP válida"
+            + (" (arquivo vazio)." if not inicio else "."),
+        )
+    if tipo_real != arquivo.content_type:
+        raise HTTPException(
+            status_code=400,
+            detail=f"O conteúdo do arquivo ({NOME_TIPO_IMAGEM[tipo_real]}) não corresponde ao tipo "
+            f"informado ({NOME_TIPO_IMAGEM[arquivo.content_type]}).",
         )
 
     extensao = Path(arquivo.filename or "").suffix.lower()
@@ -367,6 +476,18 @@ def _montar_resposta(
     )
 
 
+def _recusar_analise_se_encerrada(db: Session, ocorrencia: models.Ocorrencia) -> None:
+    """409 se a ocorrência já tem laudo/decisão: a análise da IA não pode mudar depois disso."""
+    tem_laudo = db.scalar(
+        select(models.Laudo.id).where(models.Laudo.ocorrencia_id == ocorrencia.id).limit(1)
+    )
+    if tem_laudo is not None or ocorrencia.status == models.StatusOcorrencia.concluida:
+        raise HTTPException(
+            status_code=409,
+            detail="Esta ocorrência já tem laudo ou decisão registrada; a análise por IA não pode ser refeita.",
+        )
+
+
 @app.post(
     "/ocorrencias/{ocorrencia_id}/pre-diagnostico",
     response_model=PreDiagnosticoResposta,
@@ -380,6 +501,7 @@ def gerar_pre_diagnostico(
     ocorrencia = db.get(models.Ocorrencia, ocorrencia_id)
     if ocorrencia is None:
         raise HTTPException(status_code=404, detail="Ocorrência não encontrada")
+    _recusar_analise_se_encerrada(db, ocorrencia)
 
     # Só fotos de avaria: a etiqueta (etiqueta_motor) nunca entra na IA.
     evidencias = db.scalars(
@@ -441,6 +563,17 @@ def gerar_pre_diagnostico(
 
     # Uma transação só: substitui tudo o que existia desta ocorrência.
     try:
+        # A inferência pode demorar (carga dos modelos): confere de novo, com a linha travada,
+        # para não regravar a análise de uma ocorrência que recebeu laudo nesse meio-tempo.
+        atual = db.scalar(
+            select(models.Ocorrencia)
+            .where(models.Ocorrencia.id == ocorrencia_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if atual is None:
+            raise HTTPException(status_code=404, detail="Ocorrência não encontrada")
+        _recusar_analise_se_encerrada(db, atual)
         db.execute(
             delete(models.PreDiagnostico).where(models.PreDiagnostico.ocorrencia_id == ocorrencia_id)
         )
@@ -516,7 +649,7 @@ def historico_do_motor(
 ):
     """Total e as 10 ocorrências mais recentes do motor (sem relato nem fotos)."""
     if db.get(models.Motor, motor_id) is None:
-        raise HTTPException(status_code=404, detail="Motor não encontrado")
+        raise HTTPException(status_code=404, detail="Motobomba não encontrada")
 
     total = db.scalar(
         select(func.count()).select_from(models.Ocorrencia).where(models.Ocorrencia.motor_id == motor_id)
@@ -759,6 +892,13 @@ def registrar_laudo(
     )
     db.commit()
     db.refresh(laudo)
+    if not laudo.garantia_procedente:
+        # Depois do commit: se o PDF falhar, o laudo continua emitido e o PDF é gerado sob demanda.
+        try:
+            _gerar_e_salvar_pdf(db, laudo)
+        except Exception:
+            db.rollback()
+            logger.exception("Falha ao gerar o PDF do laudo %s", laudo.numero_laudo)
     return _laudo_read(laudo, ia)
 
 
@@ -777,6 +917,208 @@ def obter_laudo(
     if laudo is None:
         raise HTTPException(status_code=404, detail="Esta ocorrência não tem laudo ou decisão registrada.")
     return _laudo_read(laudo, None)
+
+
+# --- PDF do laudo (só garantia improcedente) ------------------------------------------------
+
+
+def _dados_pdf(db: Session, laudo: models.Laudo) -> laudo_pdf.DadosLaudoPdf:
+    ocorrencia = laudo.ocorrencia
+    evidencias = db.scalars(
+        select(models.Evidencia)
+        .where(models.Evidencia.ocorrencia_id == ocorrencia.id)
+        .order_by(models.Evidencia.id)
+    ).all()
+    etiquetas = [e for e in evidencias if e.tipo == models.TipoEvidencia.etiqueta_motor]
+    # Se houver mais de uma etiqueta, vale a mais recente (como na tela de detalhe).
+    etiqueta = max(etiquetas, key=lambda e: e.enviado_em, default=None)
+    fotos = [
+        c
+        for e in evidencias
+        if e.tipo == models.TipoEvidencia.foto and (c := _caminho_de_upload(e.caminho_arquivo)) is not None
+    ]
+    return laudo_pdf.DadosLaudoPdf(
+        numero_laudo=laudo.numero_laudo,
+        data_emissao=laudo.data_emissao,
+        ocorrencia_id=ocorrencia.id,
+        data_abertura=ocorrencia.data_abertura,
+        data_conclusao=ocorrencia.data_conclusao,
+        analista=laudo.analista.nome,
+        tipo_falha=laudo.tipo_falha_confirmado.nome,
+        desfecho=laudo.desfecho.value,
+        conclusao=laudo.detalhes_desfecho,
+        codigo_motobomba=ocorrencia.motor.codigo_produto_famac,
+        numero_op=ocorrencia.motor.numero_op,
+        numero_rat=ocorrencia.numero_rat,
+        foto_etiqueta=_caminho_de_upload(etiqueta.caminho_arquivo) if etiqueta else None,
+        fotos=fotos[: laudo_pdf.MAX_FOTOS],
+    )
+
+
+def _gerar_e_salvar_pdf(db: Session, laudo: models.Laudo) -> Path:
+    """Gera o PDF, grava em uploads/laudos/ e atualiza laudos.arquivo_pdf (faz o commit)."""
+    conteudo = laudo_pdf.gerar_pdf_laudo(_dados_pdf(db, laudo))
+    pasta = UPLOADS_DIR / "laudos"
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino = pasta / f"{laudo.numero_laudo}.pdf"
+    # Grava num temporário e troca: quem baixa ao mesmo tempo nunca lê um PDF pela metade.
+    temporario = pasta / f"{laudo.numero_laudo}.{uuid4().hex}.tmp"
+    try:
+        temporario.write_bytes(conteudo)
+        os.replace(temporario, destino)
+    finally:
+        temporario.unlink(missing_ok=True)
+    laudo.arquivo_pdf = destino.relative_to(BASE_DIR).as_posix()
+    db.commit()
+    return destino
+
+
+@app.get("/ocorrencias/{ocorrencia_id}/laudo/pdf")
+def baixar_pdf_laudo(
+    ocorrencia_id: int,
+    db: Session = Depends(get_db),
+    _usuario: models.Usuario = Depends(get_usuario_atual),
+):
+    laudo = db.scalar(
+        select(models.Laudo)
+        .where(models.Laudo.ocorrencia_id == ocorrencia_id)
+        .order_by(models.Laudo.id.desc())
+        .limit(1)
+    )
+    if laudo is None:
+        raise HTTPException(status_code=404, detail="Esta ocorrência não tem laudo emitido.")
+    if laudo.garantia_procedente:
+        raise HTTPException(
+            status_code=404, detail="Garantia procedente não gera laudo em PDF (só a decisão é registrada)."
+        )
+    caminho = _caminho_de_upload(laudo.arquivo_pdf) if laudo.arquivo_pdf else None
+    if caminho is None:
+        caminho = _gerar_e_salvar_pdf(db, laudo)
+    return FileResponse(caminho, media_type="application/pdf", filename=f"{laudo.numero_laudo}.pdf")
+
+
+def _padrao_like(texto: str) -> str:
+    """'%texto%' para ILIKE, com % _ e \\ escapados (a busca é por trecho literal)."""
+    return "%" + re.sub(r"([%_\\])", r"\\\1", texto) + "%"
+
+
+@app.get("/laudos", response_model=list[LaudoHistoricoItem])
+def listar_laudos(
+    q: str | None = None,
+    db: Session = Depends(get_db),
+    _usuario: models.Usuario = Depends(get_usuario_atual),
+):
+    """Histórico de laudos e decisões, mais recente primeiro. q busca no número do laudo, código da bomba ou OP."""
+    consulta = (
+        select(models.Laudo, models.Motor)
+        .join(models.Ocorrencia, models.Laudo.ocorrencia_id == models.Ocorrencia.id)
+        .join(models.Motor, models.Ocorrencia.motor_id == models.Motor.id)
+        .options(selectinload(models.Laudo.analista), selectinload(models.Laudo.tipo_falha_confirmado))
+        .order_by(models.Laudo.data_emissao.desc(), models.Laudo.id.desc())
+    )
+    termo = (q or "").strip()
+    if termo:
+        filtros = [
+            models.Laudo.numero_laudo.ilike(_padrao_like(termo), escape="\\"),
+            models.Motor.numero_op.ilike(_padrao_like(termo), escape="\\"),
+        ]
+        # 41211006 e 4121.1006 acham o mesmo motor (como na lista de ocorrências).
+        sem_ponto = termo.replace(".", "")
+        if sem_ponto:
+            filtros.append(
+                func.replace(models.Motor.codigo_produto_famac, ".", "").ilike(_padrao_like(sem_ponto), escape="\\")
+            )
+        consulta = consulta.where(or_(*filtros))
+
+    return [
+        LaudoHistoricoItem(
+            numero_laudo=laudo.numero_laudo,
+            data_emissao=laudo.data_emissao,
+            ocorrencia_id=laudo.ocorrencia_id,
+            codigo_produto_famac=motor.codigo_produto_famac,
+            numero_op=motor.numero_op,
+            tipo_falha=laudo.tipo_falha_confirmado.nome,
+            garantia_procedente=laudo.garantia_procedente,
+            desfecho=laudo.desfecho,
+            analista=laudo.analista.nome,
+            tem_pdf=not laudo.garantia_procedente,
+        )
+        for laudo, motor in db.execute(consulta).all()
+    ]
+
+
+# --- Dashboard ------------------------------------------------------------------------------
+
+DIAS_SEM_ATUALIZACAO = 5
+CATEGORIAS_IA = ("ia_nao_usada", "ia_sem_sugestao", "ia_concordou", "ia_discordou")
+
+
+@app.get("/dashboard", response_model=DashboardResposta)
+def dashboard(
+    db: Session = Depends(get_db),
+    _usuario: models.Usuario = Depends(get_usuario_atual),
+):
+    S = models.StatusOcorrencia
+    por_status = {s: 0 for s in S}
+    for status, total in db.execute(
+        select(models.Ocorrencia.status, func.count()).group_by(models.Ocorrencia.status)
+    ):
+        por_status[status] = total
+
+    # Mesma regra da lista de ocorrências: dias inteiros desde atualizada_em > 5 (ou seja, 6 ou mais).
+    limite = datetime.utcnow() - timedelta(days=DIAS_SEM_ATUALIZACAO + 1)
+    sem_atualizacao = db.scalar(
+        select(func.count())
+        .select_from(models.Ocorrencia)
+        .where(models.Ocorrencia.status != S.concluida, models.Ocorrencia.atualizada_em <= limite)
+    )
+
+    por_tipo = [
+        ContagemTipoFalha(tipo_falha=nome, total=total)
+        for nome, total in db.execute(
+            select(models.TipoFalha.nome, func.count(models.Laudo.id))
+            .join(models.Laudo, models.Laudo.tipo_falha_confirmado_id == models.TipoFalha.id)
+            .group_by(models.TipoFalha.nome)
+            .order_by(func.count(models.Laudo.id).desc(), models.TipoFalha.nome)
+        )
+    ]
+
+    por_garantia = {"procedente": 0, "improcedente": 0}
+    for procedente, total in db.execute(
+        select(models.Laudo.garantia_procedente, func.count()).group_by(models.Laudo.garantia_procedente)
+    ):
+        por_garantia["procedente" if procedente else "improcedente"] = total
+
+    por_desfecho = {d: 0 for d in models.Desfecho}
+    for desfecho, total in db.execute(select(models.Laudo.desfecho, func.count()).group_by(models.Laudo.desfecho)):
+        por_desfecho[desfecho] = total
+
+    # A concordância foi gravada no log da emissão (detalhes.ia), uma linha por laudo/decisão.
+    ia = dict.fromkeys(CATEGORIAS_IA, 0)
+    for detalhes in db.scalars(
+        select(models.LogAuditoria.detalhes).where(
+            models.LogAuditoria.acao.in_(("laudo_emitido", "decisao_registrada"))
+        )
+    ):
+        try:
+            categoria = json.loads(detalhes or "{}").get("ia")
+        except (ValueError, AttributeError):
+            continue
+        if categoria in ia:
+            ia[categoria] += 1
+    comparaveis = ia["ia_concordou"] + ia["ia_discordou"]
+
+    return DashboardResposta(
+        total_ocorrencias=sum(por_status.values()),
+        por_status=por_status,
+        sem_atualizacao=sem_atualizacao or 0,
+        dias_sem_atualizacao=DIAS_SEM_ATUALIZACAO,
+        total_laudos=sum(por_garantia.values()),
+        laudos_por_tipo_falha=por_tipo,
+        por_garantia=por_garantia,
+        por_desfecho=por_desfecho,
+        ia=ConcordanciaIA(**ia, taxa_concordancia=ia["ia_concordou"] / comparaveis if comparaveis else None),
+    )
 
 
 @app.delete("/ocorrencias/{ocorrencia_id}", response_model=ExclusaoResposta)

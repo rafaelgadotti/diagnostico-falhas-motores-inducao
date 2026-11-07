@@ -112,11 +112,58 @@ class MotorRead(BaseModel):
         from_attributes = True
 
 
+SENHA_MINIMO = 8
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def normalizar_email(valor: str) -> str:
+    return str(valor).strip().lower()
+
+
 class UsuarioCreate(BaseModel):
     nome: str
     email: str
     senha: str
     perfil: PerfilUsuario
+
+    @field_validator("nome")
+    @classmethod
+    def _valida_nome(cls, valor: str) -> str:
+        limpo = valor.strip()
+        if not limpo:
+            raise ValueError("Informe o nome.")
+        if len(limpo) > 120:
+            raise ValueError("O nome aceita até 120 caracteres.")
+        return limpo
+
+    @field_validator("email")
+    @classmethod
+    def _valida_email(cls, valor: str) -> str:
+        limpo = normalizar_email(valor)
+        if len(limpo) > 120 or _EMAIL.fullmatch(limpo) is None:
+            raise ValueError("Informe um e-mail válido.")
+        return limpo
+
+    @field_validator("senha")
+    @classmethod
+    def _valida_senha(cls, valor: str) -> str:
+        if len(valor) < SENHA_MINIMO:
+            raise ValueError(f"A senha precisa ter pelo menos {SENHA_MINIMO} caracteres.")
+        if len(valor.encode("utf-8")) > 72:  # limite do bcrypt
+            raise ValueError("A senha aceita até 72 bytes.")
+        return valor
+
+    @field_validator("perfil")
+    @classmethod
+    def _valida_perfil(cls, valor: PerfilUsuario) -> PerfilUsuario:
+        # "tecnico" continua no enum do banco, mas não é mais usado para usuários novos.
+        if valor not in (PerfilUsuario.admin, PerfilUsuario.analista):
+            raise ValueError("Perfil deve ser admin ou analista.")
+        return valor
+
+
+class UsuarioAtivoUpdate(BaseModel):
+    ativo: bool
 
 
 class UsuarioRead(BaseModel):
@@ -295,6 +342,46 @@ class LaudoRead(BaseModel):
     gera_pdf: bool
     # ia_nao_usada | ia_sem_sugestao | ia_concordou | ia_discordou (null no GET)
     ia: str | None = None
+
+
+class LaudoHistoricoItem(BaseModel):
+    numero_laudo: str
+    data_emissao: datetime
+    ocorrencia_id: int
+    codigo_produto_famac: str | None
+    numero_op: str | None
+    tipo_falha: str
+    garantia_procedente: bool
+    desfecho: Desfecho
+    analista: str
+    # Só improcedente tem PDF (gerado na emissão ou sob demanda no download).
+    tem_pdf: bool
+
+
+class ContagemTipoFalha(BaseModel):
+    tipo_falha: str
+    total: int
+
+
+class ConcordanciaIA(BaseModel):
+    ia_nao_usada: int
+    ia_sem_sugestao: int
+    ia_concordou: int
+    ia_discordou: int
+    # concordou / (concordou + discordou); null quando o denominador é 0.
+    taxa_concordancia: float | None
+
+
+class DashboardResposta(BaseModel):
+    total_ocorrencias: int
+    por_status: dict[StatusOcorrencia, int]
+    sem_atualizacao: int
+    dias_sem_atualizacao: int
+    total_laudos: int
+    laudos_por_tipo_falha: list[ContagemTipoFalha]
+    por_garantia: dict[str, int]  # {"procedente": n, "improcedente": n}
+    por_desfecho: dict[Desfecho, int]
+    ia: ConcordanciaIA
 
 
 class ExclusaoResposta(BaseModel):
