@@ -150,7 +150,9 @@ def test_laudo_improcedente(client, db, nova_ocorrencia, h_analista, analista, t
     assert FORMATO_LAUDO.match(j["numero_laudo"])
     assert j["numero_laudo"].startswith(f"LD-{datetime.utcnow().year}-")
     assert j["gera_pdf"] is True and j["garantia_procedente"] is False
-    assert j["detalhes_desfecho"] == "detalhes" and j["arquivo_pdf"] is None
+    assert j["detalhes_desfecho"] == "detalhes"
+    # Improcedente: o PDF é gerado na emissão (Bloco 1).
+    assert j["arquivo_pdf"] == f"uploads/laudos/{j['numero_laudo']}.pdf"
     assert j["analista"] == {"id": analista.id, "nome": analista.nome}
     assert j["tipo_falha"]["nome"] == "Rolamento"
     assert j["ia"] == "ia_nao_usada"
@@ -325,3 +327,15 @@ def test_exclusao_com_laudo_da_409(client, db, nova_ocorrencia, h_admin, h_anali
     assert r.json()["detail"] == "Ocorrência com laudo ou decisão registrada não pode ser excluída."
     db.expire_all()
     assert db.get(models.Ocorrencia, o.id) is not None
+
+
+def test_laudo_com_desfecho_cortesia(client, nova_ocorrencia, h_analista, tipos):
+    """Exige a migração b7c4e2a91d03 (valor 'cortesia' no enum desfecho do banco)."""
+    o = nova_ocorrencia()
+    r = client.post(
+        f"/ocorrencias/{o.id}/laudo", json=corpo(tipos["Rolamento"], desfecho="cortesia"), headers=h_analista
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["desfecho"] == "cortesia"
+    r = client.get(f"/ocorrencias/{o.id}/laudo/pdf", headers=h_analista)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
