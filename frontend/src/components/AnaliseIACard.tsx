@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { LoaderCircle, Sparkles } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -9,10 +9,19 @@ import { frasesFotos, frasesRelato, motivoSemSugestao, tipoDoCaso } from "@/lib/
 const rotuloClasse =
   "text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
 
+// Limite de espera da análise. Com os modelos já carregados ela leva menos de 1 s; a primeira
+// após ligar o servidor sem pré-carga pode levar dezenas de segundos.
+const LIMITE_ANALISE_MS = 120_000
+// A partir daqui, a mensagem passa a mostrar o tempo decorrido.
+const AVISO_DEMORA_S = 10
+
 function mensagemDeErroIA(erro: unknown): string {
+  if (erro instanceof DOMException && erro.name === "AbortError") {
+    return "A análise demorou mais que o esperado e foi interrompida. Tente de novo em instantes ou siga manualmente."
+  }
   if (erro instanceof ApiError) {
     if (erro.status === 503) return "IA indisponível neste servidor. Você pode seguir manualmente."
-    if (erro.status === 422 && typeof erro.detail === "string") return erro.detail
+    if ((erro.status === 409 || erro.status === 422) && typeof erro.detail === "string") return erro.detail
   }
   return "Não foi possível concluir a análise. Você pode seguir manualmente."
 }
@@ -29,17 +38,47 @@ export function AnaliseIACard({
   onResultado: (r: PreDiagnostico) => void
 }) {
   const [analisando, setAnalisando] = useState(false)
+  const [segundos, setSegundos] = useState(0)
   const [erro, setErro] = useState<string | null>(null)
+  // A ref bloqueia o segundo clique na hora; o estado só muda no próximo render.
+  const emCursoRef = useRef(false)
+  const abortarRef = useRef<AbortController | null>(null)
+  const saiuDaTelaRef = useRef(false)
+
+  // Ao sair da tela, cancela a espera (o servidor conclui por conta própria).
+  useEffect(() => {
+    saiuDaTelaRef.current = false
+    return () => {
+      saiuDaTelaRef.current = true
+      abortarRef.current?.abort()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!analisando) return
+    const inicio = Date.now()
+    const timer = window.setInterval(() => setSegundos(Math.floor((Date.now() - inicio) / 1000)), 1000)
+    return () => window.clearInterval(timer)
+  }, [analisando])
 
   async function analisar() {
-    if (analisando) return
+    if (emCursoRef.current) return
+    emCursoRef.current = true
+    const controle = new AbortController()
+    abortarRef.current = controle
+    const limite = window.setTimeout(() => controle.abort(), LIMITE_ANALISE_MS)
+    setSegundos(0)
     setAnalisando(true)
     setErro(null)
     try {
-      onResultado(await analisarComIA(ocorrenciaId))
+      const resultado = await analisarComIA(ocorrenciaId, controle.signal)
+      if (!saiuDaTelaRef.current) onResultado(resultado)
     } catch (e) {
-      setErro(mensagemDeErroIA(e))
+      // Saiu da tela no meio: nada a mostrar. Abortado pelo limite: mostra o aviso.
+      if (!saiuDaTelaRef.current) setErro(mensagemDeErroIA(e))
     } finally {
+      window.clearTimeout(limite)
+      emCursoRef.current = false
       setAnalisando(false)
     }
   }
@@ -73,7 +112,9 @@ export function AnaliseIACard({
 
       {analisando && (
         <p role="status" className="mt-3 text-xs text-muted-foreground">
-          Analisando… a primeira análise após ligar o servidor pode levar cerca de 10 segundos.
+          {segundos < AVISO_DEMORA_S
+            ? "Analisando…"
+            : `Carregando os modelos de IA (${segundos} s)… isso só acontece na primeira análise após ligar o servidor.`}
         </p>
       )}
 

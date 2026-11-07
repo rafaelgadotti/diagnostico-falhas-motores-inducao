@@ -1,4 +1,13 @@
-import type { Motor, StatusOcorrencia } from "@/lib/api"
+import type { Desfecho, Motor, StatusOcorrencia } from "@/lib/api"
+
+export const desfechoLabels: Record<Desfecho, string> = {
+  devolucao: "Devolução",
+  reembolso: "Reembolso",
+  conserto_interno: "Conserto Interno",
+  encaminhado_fabricante: "Encaminhado ao Fabricante",
+  cortesia: "Cortesia",
+  outro: "Outro",
+}
 
 export const statusConfig: Record<
   StatusOcorrencia,
@@ -59,11 +68,19 @@ export function codigoComRat(o: { id: number; numero_rat: string | null }): stri
 // Principal: código da bomba (ou modelo, nos antigos). Secundário: "OP 142295"
 // ou, sem OP, a série. Nunca repete o texto principal.
 export function tituloMotor(m: Motor): string {
-  return m.codigo_produto_famac || m.modelo || m.numero_serie || "Motor sem identificação"
+  return m.codigo_produto_famac || m.modelo || m.numero_serie || "Motobomba sem identificação"
 }
 
 export function subtituloMotor(m: Motor): string {
   if (m.numero_op) return `OP ${m.numero_op}`
   if (m.numero_serie && m.numero_serie !== tituloMotor(m)) return m.numero_serie
   return "—"
+}
+
+// Selo de garantia (Histórico e tela do laudo).
+export const garantiaClasse = {
+  procedente:
+    "border-emerald-500 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",
+  improcedente:
+    "border-red-400 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300",
 }

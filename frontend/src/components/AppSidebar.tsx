@@ -1,20 +1,16 @@
 import {
-  FileText,
+  ChartColumn,
   History,
   LayoutGrid,
   LogOut,
   Settings,
   Users,
-  Cog,
-  Moon,
-  Sun,
   type LucideIcon,
 } from "lucide-react"
 
-import { useState } from "react"
+import { useLocation, useNavigate } from "react-router-dom"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { alternarTema, lerTema } from "@/lib/tema"
 import { cn, iniciais } from "@/lib/utils"
 import type { PerfilUsuario, Usuario } from "@/lib/api"
 import logo from "@/assets/Logo_site_1.png"
@@ -22,21 +18,27 @@ import logo from "@/assets/Logo_site_1.png"
 interface NavItem {
   label: string
   icon: LucideIcon
-  enabled?: boolean
-  active?: boolean
+  // Sem rota: aparece desabilitado.
+  to?: string
+  // Prefixos de URL em que o item fica ativo (além da própria rota).
+  ativoEm?: string[]
 }
 
 const mainItems: NavItem[] = [
-  { label: "Ocorrências", icon: LayoutGrid, enabled: true, active: true },
-  { label: "Motores", icon: Cog },
-  { label: "Histórico", icon: History },
-  { label: "Relatórios", icon: FileText },
+  { label: "Ocorrências", icon: LayoutGrid, to: "/", ativoEm: ["/ocorrencias"] },
+  { label: "Relatórios", icon: ChartColumn, to: "/relatorios" },
+  { label: "Histórico", icon: History, to: "/historico" },
 ]
 
-const secondaryItems: NavItem[] = [
-  { label: "Usuários", icon: Users },
-  { label: "Configurações", icon: Settings },
-]
+// Usuários só aparece para o admin; Configurações, para todos.
+const itemUsuarios: NavItem = { label: "Usuários", icon: Users, to: "/usuarios" }
+const itemConfiguracoes: NavItem = { label: "Configurações", icon: Settings, to: "/configuracoes" }
+
+function estaAtivo(item: NavItem, caminho: string): boolean {
+  if (!item.to) return false
+  if (item.to === "/" ? caminho === "/" : caminho.startsWith(item.to)) return true
+  return (item.ativoEm ?? []).some((p) => caminho.startsWith(p))
+}
 
 const perfilLabels: Record<PerfilUsuario, string> = {
   tecnico: "Técnico",
@@ -44,11 +46,17 @@ const perfilLabels: Record<PerfilUsuario, string> = {
   admin: "Admin",
 }
 
-function NavButton({ label, icon: Icon, enabled, active }: NavItem) {
+function NavButton({ item }: { item: NavItem }) {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { label, icon: Icon, to } = item
+  const enabled = to !== undefined
+  const active = estaAtivo(item, pathname)
   return (
     <button
       type="button"
       disabled={!enabled}
+      onClick={() => to && navigate(to)}
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium transition-colors",
@@ -71,16 +79,34 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({ usuario, onLogout }: AppSidebarProps) {
-  const [tema, setTema] = useState(lerTema)
-  // O botão mostra o tema para o qual vai trocar.
-  const proximo = tema === "escuro" ? "claro" : "escuro"
-  const IconeTema = tema === "escuro" ? Sun : Moon
+  const secundarios = usuario.perfil === "admin" ? [itemUsuarios, itemConfiguracoes] : [itemConfiguracoes]
 
   return (
     <aside className="flex h-full w-45.25 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="border-b border-sidebar-border px-4 pt-5 pb-3">
-        <div className="inline-flex items-center rounded-lg bg-white px-2.5 py-2 ring-1 ring-border dark:ring-0">
+        {/* Claro: logo original numa plaqueta branca sobre o menu verde. */}
+        <div className="inline-flex items-center rounded-lg bg-white px-2.5 py-2 ring-1 ring-border dark:hidden">
           <img src={logo} alt="FAMAC" className="h-7 w-auto" />
+        </div>
+        {/* Escuro: o mesmo desenho recolorido pela máscara, direto sobre o fundo, sem plaqueta.
+            Mesma caixa da imagem do claro (112x28) e mesma altura da plaqueta: o logo tem o
+            mesmo tamanho; sem o recuo lateral, ele alinha com o texto de baixo. */}
+        <div className="hidden py-2 dark:flex">
+          <div
+            role="img"
+            aria-label="FAMAC"
+            className="h-7 w-28 bg-primary"
+            style={{
+              maskImage: `url(${logo})`,
+              WebkitMaskImage: `url(${logo})`,
+              maskSize: "contain",
+              WebkitMaskSize: "contain",
+              maskRepeat: "no-repeat",
+              WebkitMaskRepeat: "no-repeat",
+              maskPosition: "left center",
+              WebkitMaskPosition: "left center",
+            }}
+          />
         </div>
         <div className="mt-2 text-[10px] text-sidebar-muted-foreground">
           Assistência técnica inteligente
@@ -91,55 +117,48 @@ export function AppSidebar({ usuario, onLogout }: AppSidebarProps) {
         <ul className="flex flex-col gap-0.75">
           {mainItems.map((item) => (
             <li key={item.label}>
-              <NavButton {...item} />
+              <NavButton item={item} />
             </li>
           ))}
         </ul>
       </nav>
 
-      {/* Só o admin vê Usuários e Configurações; ficam logo acima do rodapé. */}
-      {usuario.perfil === "admin" && (
-        <nav className="border-t border-sidebar-border px-2 py-2.5">
-          <ul className="flex flex-col gap-0.75">
-            {secondaryItems.map((item) => (
-              <li key={item.label}>
-                <NavButton {...item} />
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      <nav className="border-t border-sidebar-border px-2 py-2.5">
+        <ul className="flex flex-col gap-0.75">
+          {secundarios.map((item) => (
+            <li key={item.label}>
+              <NavButton item={item} />
+            </li>
+          ))}
+          <li>
+            <button
+              type="button"
+              onClick={onLogout}
+              // Vermelho no hover: sinaliza que encerra a sessão.
+              className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-sidebar-foreground transition-colors hover:bg-red-600/80 hover:text-white dark:hover:bg-red-500/12 dark:hover:text-red-300"
+            >
+              <LogOut className="size-4 shrink-0" />
+              Sair
+            </button>
+          </li>
+        </ul>
+      </nav>
 
+      {/* Sem botões ao lado: o nome aparece inteiro (quebra em duas linhas se for longo). */}
       <div className="flex items-center gap-2.5 border-t border-sidebar-border px-3 py-3.5">
-        <Avatar className="size-6.5">
+        <Avatar className="size-6.5 shrink-0">
           <AvatarFallback className="bg-sidebar-avatar text-[10px] font-semibold text-sidebar-avatar-foreground">
             {iniciais(usuario.nome)}
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-xs font-semibold">{usuario.nome}</div>
+          <div className="text-xs font-semibold break-words" title={usuario.nome}>
+            {usuario.nome}
+          </div>
           <div className="text-[10px] text-sidebar-muted-foreground">
             {perfilLabels[usuario.perfil]}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setTema(alternarTema(tema))}
-          aria-label="Alternar tema"
-          title={proximo === "claro" ? "Tema claro" : "Tema escuro"}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-        >
-          <IconeTema className="size-4" />
-        </button>
-        <button
-          type="button"
-          onClick={onLogout}
-          aria-label="Sair"
-          title="Sair"
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-sidebar-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-        >
-          <LogOut className="size-4" />
-        </button>
       </div>
     </aside>
   )

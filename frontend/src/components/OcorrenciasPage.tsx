@@ -10,6 +10,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { Paginacao } from "@/components/Paginacao"
+import { usePaginacao } from "@/lib/paginacao"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -165,6 +167,8 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
     })
   }, [ocorrencias, busca, filtro])
 
+  const paginacao = usePaginacao(filtradas, `${busca}|${filtro}`)
+
   const carregando = carga.estado === "carregando"
   const pronto = carga.estado === "pronto"
 
@@ -293,7 +297,7 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <HeadCell className="w-[30%]">Cliente</HeadCell>
-              <HeadCell className="w-[14%]">Motor</HeadCell>
+              <HeadCell className="w-[14%]">Motobomba</HeadCell>
               <HeadCell className="w-[21%]">Registrado por</HeadCell>
               <HeadCell className="w-[16%]">Status</HeadCell>
               <HeadCell className="w-[19%]">Data de abertura</HeadCell>
@@ -304,7 +308,7 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
               Array.from({ length: 5 }, (_, i) => <LinhaSkeleton key={i} />)}
 
             {carga.estado === "pronto" &&
-              filtradas.map((o) => <LinhaOcorrencia key={o.id} ocorrencia={o} />)}
+              paginacao.visiveis.map((o) => <LinhaOcorrencia key={o.id} ocorrencia={o} />)}
 
             {carga.estado === "pronto" && filtradas.length === 0 && (
               <TableRow className="hover:bg-transparent">
@@ -333,10 +337,24 @@ export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
         </Table>
 
         {carga.estado === "pronto" && (
-          <div className="flex items-center justify-between gap-3 border-t bg-table-header px-5 py-3">
-            <span className="text-[10px] text-muted-foreground">
-              {filtradas.length} de {ocorrencias.length} ocorrências
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t bg-table-header px-5 py-3">
+            {filtradas.length > 0 ? (
+              <div className="min-w-0 flex-1">
+                <Paginacao
+                  {...paginacao}
+                  total={filtradas.length}
+                  rotulo={
+                    filtradas.length === ocorrencias.length
+                      ? "ocorrências"
+                      : `ocorrências filtradas (${ocorrencias.length} no total)`
+                  }
+                />
+              </div>
+            ) : (
+              <span className="text-[10px] text-muted-foreground">
+                0 de {ocorrencias.length} ocorrências
+              </span>
+            )}
             <div className="flex flex-wrap justify-end gap-1.5">
               {(Object.keys(statusConfig) as StatusOcorrencia[])
                 .filter((s) => contagem[s] > 0)

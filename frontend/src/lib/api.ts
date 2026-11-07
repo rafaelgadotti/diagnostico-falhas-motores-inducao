@@ -70,6 +70,7 @@ export type Desfecho =
   | "reembolso"
   | "conserto_interno"
   | "encaminhado_fabricante"
+  | "cortesia"
   | "outro"
 
 // Sem sessão válida, a única saída é voltar ao login: limpa a sessão e recarrega
@@ -239,6 +240,41 @@ export interface Usuario {
   ativo: boolean
 }
 
+// Espelha SENHA_MINIMO em backend/schemas.py.
+export const SENHA_MINIMO = 8
+
+export async function getUsuarios(): Promise<Usuario[]> {
+  const response = await apiFetch("/usuarios")
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+// 409 (e-mail duplicado) vem como ApiError com detail { campo, mensagem }.
+export async function criarUsuario(dados: {
+  nome: string
+  email: string
+  senha: string
+  perfil: "admin" | "analista"
+}): Promise<Usuario> {
+  const response = await apiFetch("/usuarios", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export async function alterarAtivoUsuario(id: number, ativo: boolean): Promise<Usuario> {
+  const response = await apiFetch(`/usuarios/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ativo }),
+  })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
 export interface TokenResponse {
   access_token: string
   token_type: string
@@ -333,14 +369,14 @@ export interface Laudo {
   ia: string | null
 }
 
-async function postVazio<T>(path: string): Promise<T> {
-  const response = await apiFetch(path, { method: "POST" })
+async function postVazio<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await apiFetch(path, { method: "POST", signal })
   if (!response.ok) throw await erroDaResposta(response)
   return response.json()
 }
 
-export const analisarComIA = (id: number | string) =>
-  postVazio<PreDiagnostico>(`/ocorrencias/${id}/pre-diagnostico`)
+export const analisarComIA = (id: number | string, signal?: AbortSignal) =>
+  postVazio<PreDiagnostico>(`/ocorrencias/${id}/pre-diagnostico`, signal)
 
 export async function getPreDiagnostico(id: number | string): Promise<PreDiagnostico | null> {
   const response = await apiFetch(`/ocorrencias/${id}/pre-diagnostico`)
@@ -374,6 +410,71 @@ export async function getLaudo(id: number | string): Promise<Laudo | null> {
   return response.json()
 }
 
+export interface LaudoHistorico {
+  numero_laudo: string
+  data_emissao: string
+  ocorrencia_id: number
+  codigo_produto_famac: string | null
+  numero_op: string | null
+  tipo_falha: string
+  garantia_procedente: boolean
+  desfecho: Desfecho
+  analista: string
+  tem_pdf: boolean
+}
+
+export async function getLaudos(q?: string, signal?: AbortSignal): Promise<LaudoHistorico[]> {
+  const params = q ? `?${new URLSearchParams({ q })}` : ""
+  const response = await apiFetch(`/laudos${params}`, { signal })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export interface Dashboard {
+  total_ocorrencias: number
+  por_status: Record<StatusOcorrencia, number>
+  sem_atualizacao: number
+  dias_sem_atualizacao: number
+  total_laudos: number
+  laudos_por_tipo_falha: { tipo_falha: string; total: number }[]
+  por_garantia: { procedente: number; improcedente: number }
+  por_desfecho: Record<Desfecho, number>
+  ia: {
+    ia_nao_usada: number
+    ia_sem_sugestao: number
+    ia_concordou: number
+    ia_discordou: number
+    taxa_concordancia: number | null
+  }
+}
+
+export async function getDashboard(): Promise<Dashboard> {
+  const response = await apiFetch("/dashboard")
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+// Baixa um arquivo protegido por token (um <a href> não envia o cabeçalho Authorization).
+async function baixarArquivo(path: string, nomeArquivo: string): Promise<void> {
+  const response = await apiFetch(path)
+  if (!response.ok) throw await erroDaResposta(response)
+  const url = URL.createObjectURL(await response.blob())
+  try {
+    const link = document.createElement("a")
+    link.href = url
+    link.download = nomeArquivo
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    // Dá tempo ao navegador de iniciar o download antes de liberar o blob.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  }
+}
+
+export const baixarPdfLaudo = (ocorrenciaId: number | string, numeroLaudo: string) =>
+  baixarArquivo(`/ocorrencias/${ocorrenciaId}/laudo/pdf`, `${numeroLaudo}.pdf`)
+
 export async function excluirOcorrencia(
   id: number | string
 ): Promise<{ excluida: boolean; ocorrencia_id: number; arquivos_removidos: boolean }> {
@@ -387,6 +488,9 @@ export function mensagemDaApi(erro: unknown, padrao: string): string {
   if (erro instanceof ApiError) {
     const d = erro.detail
     if (typeof d === "string" && d) return d
+    if (d && typeof d === "object" && typeof (d as { mensagem?: unknown }).mensagem === "string") {
+      return (d as { mensagem: string }).mensagem
+    }
     if (Array.isArray(d) && typeof d[0]?.msg === "string") {
       return String(d[0].msg).replace(/^Value error, /, "")
     }

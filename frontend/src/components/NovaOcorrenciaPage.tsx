@@ -204,7 +204,7 @@ function HistoricoMotor({ historico }: { historico: MotorHistorico }) {
     <div className="flex flex-col gap-2.5">
       <div className="rounded-lg border bg-muted/40 px-3.5 py-2.5">
         <div className={rotuloClasse}>
-          Ocorrências anteriores deste motor ({historico.total})
+          Ocorrências anteriores desta motobomba ({historico.total})
         </div>
         {historico.ocorrencias.length === 0 ? (
           <div className="mt-1.5 text-xs text-muted-foreground">Nenhuma ocorrência anterior.</div>
@@ -224,7 +224,7 @@ function HistoricoMotor({ historico }: { historico: MotorHistorico }) {
       </div>
       {emAndamento.length > 0 && (
         <Aviso tipo="aviso">
-          Já existe ocorrência em andamento para este motor (
+          Já existe ocorrência em andamento para esta motobomba (
           {emAndamento
             .slice(0, 3)
             .map((o) => codigoOcorrencia(o.id))
@@ -243,6 +243,8 @@ export function NovaOcorrenciaPage() {
   const [op, setOp] = useState("")
   const [tocouCodigo, setTocouCodigo] = useState(false)
   const [tocouOp, setTocouOp] = useState(false)
+  // Clicou em "Verificar motobomba" com código/OP incompletos: aí os erros aparecem mesmo vazios.
+  const [pediuVerificar, setPediuVerificar] = useState(false)
   const [verificacao, setVerificacao] = useState<Verificacao>({ estado: "nenhuma" })
 
   const [etiqueta, setEtiqueta] = useState<Arquivo | null>(null)
@@ -250,7 +252,6 @@ export function NovaOcorrenciaPage() {
   const [errosArquivo, setErrosArquivo] = useState<string[]>([])
 
   const [cliente, setCliente] = useState("")
-  const [tocouCliente, setTocouCliente] = useState(false)
   const [tocouRelato, setTocouRelato] = useState(false)
   const [rat, setRat] = useState("")
   const [tocouRat, setTocouRat] = useState(false)
@@ -288,14 +289,18 @@ export function NovaOcorrenciaPage() {
 
   const codigoNorm = normalizarCodigoBomba(codigo)
   const opNorm = normalizarNumeroOp(op)
-  // Caractere inválido aparece na hora e tem prioridade; o erro de tamanho/formato
-  // só aparece depois que o analista saiu do campo (ou clicou em Verificar motor).
+  // Caractere inválido aparece na hora e tem prioridade. O erro de tamanho/formato aparece ao
+  // sair do campo, mas só se ele tiver algo digitado: campo vazio não fica vermelho por ter
+  // recebido um clique (o que falta é listado ao lado do botão de enviar). A exceção é clicar em
+  // "Verificar motobomba" sem preencher.
+  const mostrarFormato = (tocou: boolean, valor: string) => pediuVerificar || (tocou && valor.trim() !== "")
   const codigoErroVisivel =
-    erroCaractereCodigoBomba(codigo) ?? (tocouCodigo && !codigoNorm.ok ? codigoNorm.erro : null)
+    erroCaractereCodigoBomba(codigo) ??
+    (mostrarFormato(tocouCodigo, codigo) && !codigoNorm.ok ? codigoNorm.erro : null)
   const opErroVisivel =
     erroCaractereNumeroOp(op) ??
     erroExcessoNumeroOp(op) ??
-    (tocouOp && !opNorm.ok ? opNorm.erro : null)
+    (mostrarFormato(tocouOp, op) && !opNorm.ok ? opNorm.erro : null)
 
   const ratNorm = normalizarNumeroRat(rat)
   const ratErroVisivel =
@@ -304,8 +309,11 @@ export function NovaOcorrenciaPage() {
   const travado = enviando || ocorrenciaId !== null
   const clienteValido = cliente.trim() !== ""
   const relatoValido = relato.trim().length >= 10
+  // Só avisa quando há texto curto demais; vazio entra na lista do que falta.
   const relatoErro =
-    tocouRelato && !relatoValido ? "Descreva o problema, com pelo menos 10 caracteres." : null
+    tocouRelato && relato.trim() !== "" && !relatoValido
+      ? "Descreva o problema com pelo menos 10 caracteres."
+      : null
   const motorPronto =
     verificacao.estado === "achou" || verificacao.estado === "novo"
 
@@ -313,11 +321,11 @@ export function NovaOcorrenciaPage() {
   const pendencias: string[] = []
   if (ocorrenciaId !== null) {
     // nada a validar
-  } else if (!etiqueta) pendencias.push("a foto da etiqueta")
-  if (ocorrenciaId === null && !motorPronto) pendencias.push("verificar o motor")
+  } else if (!etiqueta) pendencias.push("anexar a foto da etiqueta")
+  if (ocorrenciaId === null && !motorPronto) pendencias.push("verificar a motobomba")
   if (ocorrenciaId === null && !clienteValido) pendencias.push("o cliente")
   if (ocorrenciaId === null && !relatoValido) pendencias.push("o relato")
-  if (ocorrenciaId === null && fotos.length === 0) pendencias.push("ao menos uma foto da avaria")
+  if (ocorrenciaId === null && fotos.length === 0) pendencias.push("anexar ao menos uma foto da avaria")
 
   function mudarCodigo(valor: string) {
     setCodigo(valor)
@@ -347,8 +355,7 @@ export function NovaOcorrenciaPage() {
 
   async function verificarMotor() {
     if (!codigoNorm.ok || !opNorm.ok) {
-      setTocouCodigo(true)
-      setTocouOp(true)
+      setPediuVerificar(true)
       return
     }
     setVerificacao({ estado: "verificando" })
@@ -358,7 +365,7 @@ export function NovaOcorrenciaPage() {
         setVerificacao({ estado: "novo" })
         return
       }
-      // O histórico é complementar: se falhar, segue só com "Motor já cadastrado".
+      // O histórico é complementar: se falhar, segue só com "Motobomba já cadastrada".
       const historico = await buscarHistoricoMotor(motor.id).catch(() => null)
       setVerificacao({ estado: "achou", motor, historico })
     } catch (e) {
@@ -430,7 +437,7 @@ export function NovaOcorrenciaPage() {
         let motor: Motor | null =
           motorCriado ?? (verificacao.estado === "achou" ? verificacao.motor : null)
         if (!motor) {
-          setEtapa("Cadastrando o motor…")
+          setEtapa("Cadastrando a motobomba…")
           try {
             motor = await criarMotor({
               codigo_produto_famac: codigoNorm.valor,
@@ -525,7 +532,7 @@ export function NovaOcorrenciaPage() {
           Nova ocorrência
         </h1>
         <p className="mt-1 text-xs text-muted-foreground">
-          Fotografe a etiqueta da motobomba e informe o código da motobomba e a OP.
+          Anexe a foto da etiqueta e das avarias recebidas da assistência técnica e informe o código da motobomba e a OP.
         </p>
       </header>
 
@@ -541,7 +548,7 @@ export function NovaOcorrenciaPage() {
 
       {/* a. Motor */}
       <section className="rounded-xl border bg-card px-5 py-4">
-        <h2 className={rotuloClasse}>Motor</h2>
+        <h2 className={rotuloClasse}>Motobomba</h2>
         <div className="mt-4 flex flex-col gap-5 sm:flex-row">
           <div className="w-full sm:w-52">
             <span className={rotuloClasse}>Etiqueta da motobomba</span>
@@ -561,7 +568,7 @@ export function NovaOcorrenciaPage() {
                 />
               ) : (
                 <div className="flex aspect-4/3 w-full items-center justify-center rounded-lg border border-dashed px-3 text-center text-[11px] text-muted-foreground">
-                  Nenhuma foto escolhida.
+                  Nenhuma foto anexada.
                 </div>
               )}
               <input
@@ -583,7 +590,7 @@ export function NovaOcorrenciaPage() {
                 onClick={() => document.getElementById("arquivo-etiqueta")?.click()}
               >
                 <ImagePlus className="size-3.5" />
-                {etiqueta ? "Trocar foto" : "Escolher foto da etiqueta"}
+                {etiqueta ? "Trocar foto" : "Anexar foto da etiqueta"}
               </Button>
             </div>
           </div>
@@ -644,13 +651,13 @@ export function NovaOcorrenciaPage() {
                 ) : (
                   <Search className="size-4" />
                 )}
-                Verificar motor
+                Verificar motobomba
               </Button>
             </div>
 
             {verificacao.estado === "achou" && (
               <Aviso tipo="sucesso">
-                <div className="font-semibold">Motor já cadastrado</div>
+                <div className="font-semibold">Motobomba já cadastrada</div>
                 <div className="mt-0.5">
                   Motobomba{" "}
                   <span className="font-mono">
@@ -668,8 +675,8 @@ export function NovaOcorrenciaPage() {
             )}
             {verificacao.estado === "novo" && (
               <Aviso tipo="info">
-                <div className="font-semibold">Motor novo</div>
-                <div className="mt-0.5">Será cadastrado ao enviar.</div>
+                <div className="font-semibold">Motobomba nova</div>
+                <div className="mt-0.5">Será cadastrada ao enviar.</div>
               </Aviso>
             )}
             {verificacao.estado === "erro" && (
@@ -684,20 +691,13 @@ export function NovaOcorrenciaPage() {
         <h2 className={rotuloClasse}>Ocorrência</h2>
         <div className="mt-4 flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_20rem]">
-            <Campo
-              rotulo="Cliente"
-              htmlFor="cliente"
-              erro={tocouCliente && !clienteValido ? "Informe o nome do cliente." : null}
-            >
+            <Campo rotulo="Cliente" htmlFor="cliente">
               <Input
                 id="cliente"
                 value={cliente}
                 onChange={(e) => setCliente(e.target.value)}
-                onBlur={() => setTocouCliente(true)}
                 disabled={travado}
                 autoComplete="off"
-                aria-invalid={tocouCliente && !clienteValido ? true : undefined}
-                aria-describedby={tocouCliente && !clienteValido ? "cliente-erro" : undefined}
                 className="h-8.5 text-[13px]"
               />
             </Campo>
@@ -768,12 +768,12 @@ export function NovaOcorrenciaPage() {
             onClick={() => document.getElementById("arquivo-fotos")?.click()}
           >
             <ImagePlus className="size-3.5" />
-            Adicionar fotos
+            Anexar fotos
           </Button>
         </div>
         {fotos.length === 0 ? (
           <p className="mt-3 text-[13px] text-muted-foreground">
-            Adicione ao menos uma foto (JPEG, PNG ou WebP, até 10 MB cada).
+            Anexe ao menos uma foto da avaria enviada pela assistência técnica (JPEG, PNG ou WebP, até 10 MB cada).
           </p>
         ) : (
           <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">

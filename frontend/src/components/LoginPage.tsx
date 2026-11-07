@@ -41,25 +41,27 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
   return (
     <div className="dark relative flex min-h-screen bg-background text-foreground">
-      <div className="relative hidden w-2/5 shrink-0 flex-col items-center justify-center bg-[#006557] p-10 md:flex">
-        <div className="relative z-20 flex flex-col items-center gap-6">
+      {/* A largura fica sempre em 40%: o conteúdo encolhe junto, em vez de alargar o painel. */}
+      <div className="relative hidden w-2/5 min-w-0 shrink-0 flex-col items-center justify-center bg-[#006557] p-6 md:flex lg:p-10">
+        <div className="relative z-20 flex w-full max-w-xs flex-col items-center gap-6">
           <div className="flex size-17 items-center justify-center rounded-full border border-white/30 bg-white/12">
             <Award className="size-8 text-white" />
           </div>
-          <div className="flex items-center justify-center rounded-2xl bg-white px-12 py-8 shadow-xl">
-            <img src={logo} alt="FAMAC" className="h-14 w-auto" />
+          <div className="flex w-full items-center justify-center rounded-2xl bg-white px-6 py-6 shadow-xl lg:px-12 lg:py-8">
+            <img src={logo} alt="FAMAC" className="h-auto w-full max-w-52" />
           </div>
           <p className="text-center text-sm font-medium text-white/85">
             Assistência técnica inteligente
           </p>
         </div>
-      </div>
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-2/5 z-10 hidden w-0.5 -translate-x-1/2 md:block"
-        style={{ backgroundColor: "#00967f", boxShadow: "0 0 12px 1px #00967f" }}
-      />
+        {/* Linha luminosa presa à borda do próprio painel: as duas nunca se desencontram. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 w-0.5 translate-x-1/2"
+          style={{ backgroundColor: "#00967f", boxShadow: "0 0 12px 1px #00967f" }}
+        />
+      </div>
 
       <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-background p-6">
         <NeuralNetworkPattern className="pointer-events-none absolute inset-0 h-full w-full" />

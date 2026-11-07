@@ -15,13 +15,12 @@ export function aplicarTema(tema: Tema) {
   document.documentElement.classList.toggle("dark", tema === "escuro")
 }
 
-export function alternarTema(atual: Tema): Tema {
-  const novo: Tema = atual === "escuro" ? "claro" : "escuro"
+export function definirTema(tema: Tema): Tema {
   try {
-    localStorage.setItem(STORAGE_KEY, novo)
+    localStorage.setItem(STORAGE_KEY, tema)
   } catch {
-    // Sem armazenamento: a troca vale só nesta sessão.
+    // Sem armazenamento: a escolha vale só nesta sessão.
   }
-  aplicarTema(novo)
-  return novo
+  aplicarTema(tema)
+  return tema
 }

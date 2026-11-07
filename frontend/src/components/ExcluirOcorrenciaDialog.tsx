@@ -46,7 +46,7 @@ export function ExcluirOcorrenciaDialog({
         <DialogHeader>
           <DialogTitle>Excluir ocorrência {codigo}</DialogTitle>
           <DialogDescription>
-            Isto apaga a ocorrência, as fotos e as análises de IA. O motor continua cadastrado.
+            Isto apaga a ocorrência, as fotos e as análises de IA. A motobomba continua cadastrada.
             Não pode ser desfeito.
           </DialogDescription>
         </DialogHeader>

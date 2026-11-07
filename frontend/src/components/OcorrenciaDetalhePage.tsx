@@ -10,7 +10,9 @@ import {
 } from "lucide-react"
 
 import { AnaliseIACard } from "@/components/AnaliseIACard"
+import { BaixarPdfButton } from "@/components/BaixarPdfButton"
 import { ExcluirOcorrenciaDialog } from "@/components/ExcluirOcorrenciaDialog"
+import { ImagemProtegida } from "@/components/ImagemProtegida"
 import { Mensagem } from "@/components/Mensagem"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -35,7 +37,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  API_BASE_URL,
   ApiError,
   aguardarInformacao,
   assumirAnalise,
@@ -60,11 +61,13 @@ import {
 import {
   codigoComRat,
   codigoOcorrencia,
+  desfechoLabels,
   formatarData,
   statusConfig,
   tituloMotor,
 } from "@/lib/ocorrencias"
 import { podeEscrever } from "@/lib/perfis"
+import { TEXTO_BASE_IMPROCEDENTE } from "@/lib/textoBase"
 import { cn, iniciais } from "@/lib/utils"
 
 const categoriaLabels: Record<CategoriaFalha, string> = {
@@ -72,22 +75,12 @@ const categoriaLabels: Record<CategoriaFalha, string> = {
   mecanica: "Mecânica",
 }
 
-const desfechoItems: Record<Desfecho, string> = {
-  devolucao: "Devolução",
-  reembolso: "Reembolso",
-  conserto_interno: "Conserto Interno",
-  encaminhado_fabricante: "Encaminhado ao Fabricante",
-  outro: "Outro",
-}
+const desfechoItems = desfechoLabels
 
 type Parecer = "procedente" | "improcedente"
 
 const rotuloClasse =
   "text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
-
-function urlEvidencia(e: Evidencia): string {
-  return `${API_BASE_URL}/${e.caminho_arquivo}`
-}
 
 function nomeArquivo(caminho: string): string {
   return caminho.split(/[\\/]/).pop() || caminho
@@ -157,6 +150,17 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     origemRef.current = "ia"
     setTipoOrigem("ia")
     setTipoFalhaId(String(s.tipo_falha_id))
+  }
+
+  // Improcedente pré-preenche a conclusão com o texto-base (só se o campo estiver vazio);
+  // voltar para procedente limpa o texto-base se ele não foi editado.
+  function escolherParecer(opcao: Parecer) {
+    setParecer(opcao)
+    if (opcao === "improcedente" && observacoes.trim() === "") {
+      setObservacoes(TEXTO_BASE_IMPROCEDENTE)
+    } else if (opcao === "procedente" && observacoes === TEXTO_BASE_IMPROCEDENTE) {
+      setObservacoes("")
+    }
   }
 
   function escolherTipo(valor: string | null) {
@@ -409,7 +413,7 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
                         variant={parecer === opcao ? "default" : "outline"}
                         aria-pressed={parecer === opcao}
                         className="h-8.5 flex-1 text-[13px]"
-                        onClick={() => setParecer(opcao)}
+                        onClick={() => escolherParecer(opcao)}
                       >
                         {opcao === "procedente" ? "Procedente" : "Improcedente"}
                       </Button>
@@ -436,14 +440,24 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
                   </Select>
                 </Campo>
 
-                <Campo rotulo="Observações" htmlFor="observacoes" className="md:col-span-2">
+                <Campo
+                  rotulo={parecer === "improcedente" ? "Conclusão do laudo" : "Observações"}
+                  htmlFor="observacoes"
+                  className="md:col-span-2"
+                >
                   <Textarea
                     id="observacoes"
                     value={observacoes}
                     onChange={(e) => setObservacoes(e.target.value)}
                     placeholder="Detalhes adicionais sobre o diagnóstico..."
+                    maxLength={2000}
                     className="min-h-24 text-[13px] md:text-[13px]"
                   />
+                  {parecer === "improcedente" && observacoes === TEXTO_BASE_IMPROCEDENTE && (
+                    <span className="text-[10.5px] text-muted-foreground">
+                      Texto-base provisório. Revise e ajuste antes de emitir; ele vai para o PDF.
+                    </span>
+                  )}
                 </Campo>
               </div>
 
@@ -592,10 +606,13 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
               <DialogTitle className="pr-8 font-mono text-xs text-muted-foreground">
                 {nomeArquivo(fotoAberta.caminho_arquivo)}
               </DialogTitle>
-              <img
-                src={urlEvidencia(fotoAberta)}
+              <ImagemProtegida
+                caminho={fotoAberta.caminho_arquivo}
                 alt={nomeArquivo(fotoAberta.caminho_arquivo)}
-                className="max-h-[75vh] w-full rounded-lg object-contain"
+                className="max-h-[75vh] min-h-48 w-full rounded-lg object-contain"
+                fallback={
+                  <FotoIndisponivel nome={nomeArquivo(fotoAberta.caminho_arquivo)} className="h-48" />
+                }
               />
             </>
           )}
@@ -607,6 +624,7 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
 
 // Laudo ou decisão já registrados: o formulário vira leitura.
 function LaudoCard({ laudo }: { laudo: Laudo }) {
+  const conclusao = laudo.garantia_procedente ? "Observações" : "Conclusão do laudo"
   const dados: [string, string][] = [
     ["Data", formatarData(laudo.data_emissao)],
     ["Analista", laudo.analista.nome],
@@ -616,9 +634,14 @@ function LaudoCard({ laudo }: { laudo: Laudo }) {
   ]
   return (
     <section className="rounded-xl border bg-card px-5 py-4">
-      <h2 className={rotuloClasse}>
-        {laudo.garantia_procedente ? "Decisão registrada" : `Laudo ${laudo.numero_laudo}`}
-      </h2>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h2 className={rotuloClasse}>
+          {laudo.garantia_procedente ? "Decisão registrada" : `Laudo ${laudo.numero_laudo}`}
+        </h2>
+        {laudo.gera_pdf && (
+          <BaixarPdfButton ocorrenciaId={laudo.ocorrencia_id} numeroLaudo={laudo.numero_laudo} />
+        )}
+      </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-5">
         {dados.map(([rotulo, valor]) => (
           <div key={rotulo}>
@@ -629,7 +652,7 @@ function LaudoCard({ laudo }: { laudo: Laudo }) {
       </dl>
       {laudo.detalhes_desfecho && (
         <div className="mt-4">
-          <div className="text-[10px] text-muted-foreground">Observações</div>
+          <div className="text-[10px] text-muted-foreground">{conclusao}</div>
           <p className="mt-0.5 text-[13px] leading-relaxed whitespace-pre-wrap">
             {laudo.detalhes_desfecho}
           </p>
@@ -715,7 +738,7 @@ function MotorEtiqueta({
   return (
     <section className="flex flex-col gap-5 rounded-xl border bg-card px-5 py-4 sm:flex-row sm:items-start">
       <div className="flex-1">
-        <h2 className={rotuloClasse}>Motor</h2>
+        <h2 className={rotuloClasse}>Motobomba</h2>
         <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3">
           {dados.map(([rotulo, valor]) => (
             <div key={rotulo}>
@@ -772,6 +795,21 @@ function Evidencias({
   )
 }
 
+function FotoIndisponivel({ nome, className }: { nome: string; className?: string }) {
+  return (
+    <div
+      title={`Não foi possível carregar ${nome}`}
+      className={cn(
+        "flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed bg-muted/40 p-2 text-muted-foreground",
+        className
+      )}
+    >
+      <ImageOff className="size-5" />
+      <span className="w-full truncate text-center font-mono text-[10px]">{nome}</span>
+    </div>
+  )
+}
+
 function Miniatura({
   evidencia,
   onAbrir,
@@ -781,23 +819,7 @@ function Miniatura({
   onAbrir: () => void
   className?: string
 }) {
-  const [falhou, setFalhou] = useState(false)
   const nome = nomeArquivo(evidencia.caminho_arquivo)
-
-  if (falhou) {
-    return (
-      <div
-        title={`Não foi possível carregar ${nome}`}
-        className={cn(
-          "flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed bg-muted/40 p-2 text-muted-foreground",
-          className
-        )}
-      >
-        <ImageOff className="size-5" />
-        <span className="w-full truncate text-center font-mono text-[10px]">{nome}</span>
-      </div>
-    )
-  }
 
   return (
     <button
@@ -809,12 +831,11 @@ function Miniatura({
         className
       )}
     >
-      <img
-        src={urlEvidencia(evidencia)}
+      <ImagemProtegida
+        caminho={evidencia.caminho_arquivo}
         alt={nome}
-        loading="lazy"
-        onError={() => setFalhou(true)}
         className="size-full object-cover"
+        fallback={<FotoIndisponivel nome={nome} className="size-full rounded-none border-0" />}
       />
     </button>
   )

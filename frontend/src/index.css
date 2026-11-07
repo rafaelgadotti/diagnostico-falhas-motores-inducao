@@ -125,7 +125,7 @@
     --sidebar-accent-foreground: #00967f;
     --sidebar-border: rgba(255, 255, 255, 0.1);
     --sidebar-ring: #00967f;
-    --sidebar-hover: transparent;
+    --sidebar-hover: rgba(255, 255, 255, 0.06);
     --sidebar-muted-foreground: rgba(242, 247, 246, 0.6);
     --sidebar-avatar: #00967f;
     --sidebar-avatar-foreground: #ffffff;
