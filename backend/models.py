@@ -48,6 +48,7 @@ class Desfecho(str, enum.Enum):
     reembolso = "reembolso"
     conserto_interno = "conserto_interno"
     encaminhado_fabricante = "encaminhado_fabricante"
+    cortesia = "cortesia"
     outro = "outro"
 
 
