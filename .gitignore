@@ -29,3 +29,14 @@ dados/
 backend/ml/**/*.csv
 backend/ml/**/*.parquet
 backend/ml/**/*.joblib
+# Dados, modelos e backups em qualquer pasta (dado sensível ou derivado de dados reais)
+*.csv
+*.parquet
+*.joblib
+*.pt
+*.pth
+*.safetensors
+*.dump
+*.sql
+*.bak
+backups/
