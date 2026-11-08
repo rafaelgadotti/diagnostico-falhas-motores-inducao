@@ -54,23 +54,23 @@
 }
 
 :root {
-    --background: #e8f0ed;
-    --foreground: #0b1210;
-    --card: #ffffff;
-    --card-foreground: #0b1210;
-    --popover: #ffffff;
-    --popover-foreground: #0b1210;
+    --background: #cfdad5;
+    --foreground: #14201c;
+    --card: #e6eeeb;
+    --card-foreground: #14201c;
+    --popover: #e6eeeb;
+    --popover-foreground: #14201c;
     --primary: #006557;
     --primary-foreground: #ffffff;
-    --secondary: #e3ede9;
-    --secondary-foreground: #0b1210;
-    --muted: #e3ede9;
-    --muted-foreground: #3a4742;
-    --accent: #e3ede9;
-    --accent-foreground: #0b1210;
+    --secondary: #d3e0db;
+    --secondary-foreground: #14201c;
+    --muted: #dbe6e2;
+    --muted-foreground: #4d5f58;
+    --accent: #cadbd4;
+    --accent-foreground: #14201c;
     --destructive: #c4161c;
-    --border: #9aa9a3;
-    --input: #7c8b85;
+    --border: #a5b7b0;
+    --input: #7a8c85;
     --ring: #006557;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
@@ -90,7 +90,17 @@
     --sidebar-muted-foreground: #cfe5df;
     --sidebar-avatar: #ffffff;
     --sidebar-avatar-foreground: #006557;
-    --table-header: #eef5f2;
+    --table-header: #d3e0db;
+    /* Tema claro "Verde acinzentado": tabelas e campos (usados só por regras do tema claro). */
+    --table-row-alt: #dbe6e2;
+    --table-divider: #b0c0ba;
+    --field-bg: #f1f6f4;
+    /* Hover/seleção de linha (ui/table.tsx e ranking do Relatórios). */
+    --row-hover: #cadbd4;
+    --row-selected: #cadbd4;
+    --list-hover: #cadbd4;
+    /* Botão outline: mesmo fundo dos campos (no escuro, o fundo da página, como antes). */
+    --outline-bg: #f1f6f4;
 }
 
 .dark {
@@ -130,13 +140,19 @@
     --sidebar-avatar: #00967f;
     --sidebar-avatar-foreground: #ffffff;
     --table-header: transparent;
+    /* Novos, só para o tema claro poder ter cor própria: no escuro reproduzem EXATAMENTE o que as
+       classes antigas geravam (bg-muted/50, bg-muted e bg-muted/60 do Tailwind). */
+    --row-hover: color-mix(in oklab, var(--muted) 50%, transparent);
+    --row-selected: var(--muted);
+    --list-hover: color-mix(in oklab, var(--muted) 60%, transparent);
+    --outline-bg: var(--background);
 }
 
 /* Legibilidade do tema claro (o escuro não é afetado). Fora de @layer para vencer as
    utilidades de opacidade dos componentes ui (disabled:opacity-50). */
 :root:not(.dark) input::placeholder,
 :root:not(.dark) textarea::placeholder {
-    color: #5a6762;
+    color: var(--muted-foreground);
     opacity: 1;
 }
 :root:not(.dark) [data-slot="button"]:disabled,
@@ -146,6 +162,28 @@
     background-color: var(--muted);
     color: var(--muted-foreground);
     border-color: var(--border);
+}
+
+/* Campos do tema claro: fundo mais claro que o cartão, para ficarem visíveis. Fora de
+   @layer porque várias telas passam bg-card no próprio campo; desabilitado continua com a
+   regra acima. */
+:root:not(.dark) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):not(:disabled):not(.dark *) {
+    background-color: var(--field-bg);
+}
+
+/* Tabelas do tema claro: zebra e divisória (o hover/seleção vem dos tokens --row-hover e
+   --row-selected em ui/table.tsx). Em @layer components para perder para as classes das próprias
+   linhas (ex.: a linha vermelha de "sem atualização" e as linhas com hover:bg-transparent), que
+   continuam valendo. Listas que imitam tabela usam o atributo data-zebra. */
+@layer components {
+    :root:not(.dark) [data-slot="table-row"]:not(.dark *),
+    :root:not(.dark) [data-zebra] > :not(.dark *) {
+        border-color: var(--table-divider);
+    }
+    :root:not(.dark) [data-slot="table-body"] > [data-slot="table-row"]:nth-child(even):not(.dark *),
+    :root:not(.dark) [data-zebra] > :nth-child(even):not(.dark *) {
+        background-color: var(--table-row-alt);
+    }
 }
 
 @layer base {
