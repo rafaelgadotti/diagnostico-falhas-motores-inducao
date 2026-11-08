@@ -139,3 +139,18 @@ def test_rodar_a_ia_nao_muda_quem_aguarda_informacao(client, db, nova_ocorrencia
     assert client.post(f"/ocorrencias/{o.id}/pre-diagnostico", headers=h_analista).status_code == 200
     db.expire_all()
     assert db.get(models.Ocorrencia, o.id).status == S.aguardando_info
+
+
+def test_ia_indisponivel_nao_devolve_caminho_interno(client, nova_ocorrencia, h_analista, tipos, monkeypatch):
+    """503 com mensagem genérica: o detalhe (com pastas do servidor) fica só no log."""
+
+    def falha(_relato):
+        raise main.inferencia.ModelosIndisponiveis(r"Arquivos de modelo ausentes em D:\pasta\modelos: x.joblib.")
+
+    monkeypatch.setattr(main.inferencia, "analisar_texto", falha)
+    o = nova_ocorrencia()
+    r = client.post(f"/ocorrencias/{o.id}/pre-diagnostico", headers=h_analista)
+    assert r.status_code == 503
+    detalhe = r.json()["detail"]
+    assert "IA indisponível" in detalhe
+    assert "D:" not in detalhe and "joblib" not in detalhe and "pasta" not in detalhe

@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import func, select
 
 import models
+from datas import agora_utc
 
 S = models.StatusOcorrencia
 FORMATO_LAUDO = re.compile(r"^LD-\d{4}-\d{4}$")
@@ -148,7 +149,7 @@ def test_laudo_improcedente(client, db, nova_ocorrencia, h_analista, analista, t
     assert r.status_code == 201, r.text
     j = r.json()
     assert FORMATO_LAUDO.match(j["numero_laudo"])
-    assert j["numero_laudo"].startswith(f"LD-{datetime.utcnow().year}-")
+    assert j["numero_laudo"].startswith(f"LD-{agora_utc().year}-")
     assert j["gera_pdf"] is True and j["garantia_procedente"] is False
     assert j["detalhes_desfecho"] == "detalhes"
     # Improcedente: o PDF é gerado na emissão (Bloco 1).
@@ -211,7 +212,7 @@ def test_validacao_do_corpo(client, nova_ocorrencia, h_analista, tipos):
 
 
 def test_numeracao_sequencial(client, db, nova_ocorrencia, h_analista, tipos):
-    ano = datetime.utcnow().year
+    ano = agora_utc().year
     prefixo = f"LD-{ano}-"
     maior = db.scalar(select(func.max(models.Laudo.numero_laudo)).where(models.Laudo.numero_laudo.like(prefixo + "%")))
     base = int(maior.removeprefix(prefixo)) if maior else 0

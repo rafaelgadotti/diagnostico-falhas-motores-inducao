@@ -5,6 +5,7 @@ arquivo. O PDF não gera texto automático: a conclusão é a que o analista dig
 """
 
 import io
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +30,8 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+
+logger = logging.getLogger(__name__)
 
 # Cor de destaque do laudo (faixa, títulos de seção e borda do parecer). Único lugar a mudar.
 COR_DESTAQUE = "#006557"
@@ -55,6 +58,12 @@ ROTULO_DESFECHO = {
 }
 
 
+
+def juntar_tipos(nomes: list[str]) -> str:
+    """Texto de vários tipos de falha, ex.: "Bobinagem/Estator + Rolamento" (formato único do sistema)."""
+    return " + ".join(nomes)
+
+
 @dataclass
 class DadosLaudoPdf:
     numero_laudo: str
@@ -63,7 +72,7 @@ class DadosLaudoPdf:
     data_abertura: datetime
     data_conclusao: datetime | None
     analista: str
-    tipo_falha: str
+    tipos_falha: list[str]  # principal primeiro, depois os adicionais
     desfecho: str  # valor do enum (ex.: "devolucao")
     conclusao: str | None
     codigo_motobomba: str | None = None
@@ -91,7 +100,8 @@ def _imagem(caminho: Path, largura_max: float, altura_max: float) -> Image | Non
     try:
         with PilImage.open(caminho) as original:
             foto = ImageOps.exif_transpose(original).convert("RGB")
-    except Exception:  # arquivo ausente ou ilegível: o laudo sai sem essa foto
+    except Exception as erro:  # arquivo ausente ou ilegível: o laudo sai sem essa foto
+        logger.warning("Foto fora do PDF do laudo (%s): %s", Path(caminho).name, type(erro).__name__)
         return None
     foto.thumbnail((LADO_MAIOR_FOTO_PX, LADO_MAIOR_FOTO_PX))
     buffer = io.BytesIO()
@@ -413,8 +423,8 @@ def _montar_pdf(d: DadosLaudoPdf, compacto: bool) -> tuple[bytes, int]:
 
     # (5) Diagnóstico
     historia.append(_secao("Diagnóstico", e))
-    rotulo_tipo = "Tipos de falha" if " + " in d.tipo_falha else "Tipo de falha"
-    historia.append(_ficha([(rotulo_tipo, d.tipo_falha)], largura, e, colunas=1))
+    rotulo_tipo = "Tipos de falha" if len(d.tipos_falha) > 1 else "Tipo de falha"
+    historia.append(_ficha([(rotulo_tipo, juntar_tipos(d.tipos_falha))], largura, e, colunas=1))
     fotos = _grade_fotos(d.fotos, largura, e, altura=32 * mm if compacto else 42 * mm)
     if fotos is not None:
         historia += [Spacer(1, 3 * mm), Paragraph("Fotos da avaria", e["rotulo"]), Spacer(1, 1.5 * mm), fotos]

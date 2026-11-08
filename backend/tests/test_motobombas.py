@@ -5,12 +5,13 @@ e o bloco de motobombas do /dashboard. Tudo roda na transação desfeita da fixt
 """
 
 import random
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import update
 
 import models
+from datas import agora_utc
 
 S = models.StatusOcorrencia
 
@@ -29,7 +30,7 @@ def criar(db, tecnico):
         m = models.Motor(codigo_produto_famac=codigo, numero_op=op)
         db.add(m)
         db.flush()
-        base = datetime.utcnow() - timedelta(days=dias)
+        base = agora_utc() - timedelta(days=dias)
         for i in range(n):
             quando = base - timedelta(days=n - 1 - i)  # a última é "base"
             db.add(

@@ -11,6 +11,7 @@ StandardScaler do pipeline salvo faz a padronização).
 """
 
 import json
+import logging
 import os
 import threading
 import time
@@ -18,6 +19,8 @@ from pathlib import Path
 
 from config import settings
 from ml.pre_texto import preprocessar
+
+logger = logging.getLogger(__name__)
 
 VERSAO_FOTO_ESPERADA = "foto-clip-v2b"
 ROTULOS = ("bobinagem_estator", "rolamento")  # nomes na API
@@ -159,7 +162,8 @@ def analisar_fotos(caminhos: list) -> dict:
         try:
             with Image.open(caminho) as arquivo:
                 imagens.append(ImageOps.exif_transpose(arquivo).convert("RGB"))
-        except Exception:  # foto ilegível: segue com as demais
+        except Exception as erro:  # foto ilegível: segue com as demais
+            logger.warning("Foto ignorada pela IA (%s): %s", Path(caminho).name, type(erro).__name__)
             continue
     if not imagens:
         return {"disponivel": False, "motivo": "Nenhuma foto legível.", "n_fotos": 0, "scores": None}

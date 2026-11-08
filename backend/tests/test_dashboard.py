@@ -1,10 +1,11 @@
 """O banco de desenvolvimento já tem dados: os testes comparam diferenças (antes/depois)."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import delete
 
 import models
+from datas import agora_utc
 
 S = models.StatusOcorrencia
 
@@ -35,10 +36,10 @@ def test_dashboard_contagens(client, db, nova_ocorrencia, h_analista, h_tecnico,
     rol, bob = tipos["Rolamento"], tipos["Bobinagem/Estator"]
 
     aberta_antiga = nova_ocorrencia()
-    aberta_antiga.atualizada_em = datetime.utcnow() - timedelta(days=10)
+    aberta_antiga.atualizada_em = agora_utc() - timedelta(days=10)
     nova_ocorrencia(S.aguardando_info)  # recente: não conta como sem atualização
     concluida_antiga = nova_ocorrencia(S.concluida)
-    concluida_antiga.atualizada_em = datetime.utcnow() - timedelta(days=10)  # concluída nunca conta
+    concluida_antiga.atualizada_em = agora_utc() - timedelta(days=10)  # concluída nunca conta
     db.flush()
 
     o_nao_usada, o_sem, o_conc, o_disc = (nova_ocorrencia() for _ in range(4))

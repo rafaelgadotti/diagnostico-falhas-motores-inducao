@@ -6,7 +6,6 @@ Os testes não carregam os modelos de IA; as linhas de pre_diagnosticos são ins
 """
 
 import uuid
-from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +14,7 @@ from sqlalchemy.orm import Session
 
 import main
 import models
+from datas import agora_utc
 from database import engine, get_db
 from security import criar_access_token
 
@@ -112,7 +112,7 @@ def motor(db):
 @pytest.fixture()
 def nova_ocorrencia(db, motor, tecnico):
     def criar(status=models.StatusOcorrencia.aberta):
-        agora = datetime.utcnow()
+        agora = agora_utc()
         o = models.Ocorrencia(
             motor_id=motor.id,
             tecnico_id=tecnico.id,

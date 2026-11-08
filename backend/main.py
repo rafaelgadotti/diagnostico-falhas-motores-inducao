@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 import laudo_pdf
 import models
 from config import settings
+from datas import agora_utc
 from database import get_db
 from ml import inferencia
 from schemas import (
@@ -250,15 +251,7 @@ def listar_motores(
     codigos = None
     termo = (q or "").strip()
     if termo:
-        filtros = [models.Motor.numero_op.ilike(_padrao_like(termo), escape="\\")]
-        sem_ponto = termo.replace(".", "")
-        if sem_ponto:
-            filtros.append(
-                func.replace(models.Motor.codigo_produto_famac, ".", "").ilike(
-                    _padrao_like(sem_ponto), escape="\\"
-                )
-            )
-        codigos = select(models.Motor.codigo_produto_famac).where(or_(*filtros))
+        codigos = select(models.Motor.codigo_produto_famac).where(or_(*_filtros_codigo_ou_op(termo)))
     consulta, _total, ultima = _consulta_motobombas(codigos)
     consulta = consulta.order_by(
         ultima.desc().nulls_last(), models.Motor.codigo_produto_famac.desc()
@@ -485,7 +478,7 @@ def criar_ocorrencia(
         raise HTTPException(status_code=404, detail="Motobomba não encontrada")
 
     # O técnico responsável é sempre quem está autenticado, nunca o corpo da requisição.
-    agora = datetime.utcnow()
+    agora = agora_utc()
     nova_ocorrencia = models.Ocorrencia(
         **ocorrencia.model_dump(),
         tecnico_id=usuario_atual.id,
@@ -716,10 +709,15 @@ def gerar_pre_diagnostico(
         foto = inferencia.analisar_fotos(caminhos)
         versao_texto, versao_foto = inferencia.versoes()
     except inferencia.ModelosIndisponiveis as erro:
-        raise HTTPException(status_code=503, detail=f"IA indisponível: {erro}")
+        # O detalhe (que pode trazer caminhos de pastas do servidor) fica só no log.
+        logger.error("IA indisponível: %s", erro)
+        raise HTTPException(
+            status_code=503,
+            detail="IA indisponível no momento. Os modelos não foram carregados neste servidor.",
+        )
     sugerido = inferencia.combinar_fontes(texto, foto)
 
-    agora = datetime.utcnow()
+    agora = agora_utc()
     novas: list[models.PreDiagnostico] = []
 
     def linha(rotulo: str, versao: str, confianca: float) -> models.PreDiagnostico:
@@ -762,7 +760,7 @@ def gerar_pre_diagnostico(
             usuario_atual.id,
             "ia_analise_solicitada",
             ocorrencia_id,
-            {"tipo_sugerido": " + ".join(s.nome for s in sugestoes) if sugestoes else "sem_sugestao"},
+            {"tipo_sugerido": laudo_pdf.juntar_tipos([s.nome for s in sugestoes]) if sugestoes else "sem_sugestao"},
         )
         # Rodar a IA é começar a trabalhar na ocorrência: "Aberta" passa a "Em análise".
         if atual.status == models.StatusOcorrencia.aberta:
@@ -915,7 +913,7 @@ def _mudar_status(
     acao: str,
 ) -> models.Ocorrencia:
     ocorrencia.status = novo
-    ocorrencia.atualizada_em = datetime.utcnow()
+    ocorrencia.atualizada_em = agora_utc()
     registrar_auditoria(db, usuario.id, acao, ocorrencia.id, {"status": novo.value})
     db.commit()
     db.refresh(ocorrencia)
@@ -1051,7 +1049,7 @@ def registrar_laudo(
     if any(t is None for t in adicionais):
         raise HTTPException(status_code=422, detail="Tipo de falha adicional inexistente.")
 
-    agora = datetime.utcnow()
+    agora = agora_utc()
     escolhidos = [tipo.id, *(t.id for t in adicionais)]
     ia, tipo_sugerido, tipos_sugeridos = _concordancia_com_ia(db, ocorrencia_id, escolhidos)
 
@@ -1158,7 +1156,7 @@ def _dados_pdf(db: Session, laudo: models.Laudo) -> laudo_pdf.DadosLaudoPdf:
         data_abertura=ocorrencia.data_abertura,
         data_conclusao=ocorrencia.data_conclusao,
         analista=laudo.analista.nome,
-        tipo_falha=" + ".join(t.nome for t in laudo.tipos_falha),
+        tipos_falha=[t.nome for t in laudo.tipos_falha],
         desfecho=laudo.desfecho.value,
         conclusao=laudo.detalhes_desfecho,
         codigo_motobomba=ocorrencia.motor.codigo_produto_famac,
@@ -1217,6 +1215,20 @@ def _padrao_like(texto: str) -> str:
     return "%" + re.sub(r"([%_\\])", r"\\\1", texto) + "%"
 
 
+def _filtros_codigo_ou_op(termo: str) -> list:
+    """Condições de busca da motobomba: OP, ou código com ou sem ponto (41211006 = 4121.1006).
+
+    Usada na lista de motobombas e no histórico de laudos, para a regra ficar num lugar só.
+    """
+    filtros = [models.Motor.numero_op.ilike(_padrao_like(termo), escape="\\")]
+    sem_ponto = termo.replace(".", "")
+    if sem_ponto:
+        filtros.append(
+            func.replace(models.Motor.codigo_produto_famac, ".", "").ilike(_padrao_like(sem_ponto), escape="\\")
+        )
+    return filtros
+
+
 @app.get("/laudos", response_model=list[LaudoHistoricoItem])
 def listar_laudos(
     q: str | None = None,
@@ -1239,14 +1251,8 @@ def listar_laudos(
     if termo:
         filtros = [
             models.Laudo.numero_laudo.ilike(_padrao_like(termo), escape="\\"),
-            models.Motor.numero_op.ilike(_padrao_like(termo), escape="\\"),
+            *_filtros_codigo_ou_op(termo),
         ]
-        # 41211006 e 4121.1006 acham o mesmo motor (como na lista de ocorrências).
-        sem_ponto = termo.replace(".", "")
-        if sem_ponto:
-            filtros.append(
-                func.replace(models.Motor.codigo_produto_famac, ".", "").ilike(_padrao_like(sem_ponto), escape="\\")
-            )
         consulta = consulta.where(or_(*filtros))
 
     return [
@@ -1256,7 +1262,7 @@ def listar_laudos(
             ocorrencia_id=laudo.ocorrencia_id,
             codigo_produto_famac=motor.codigo_produto_famac,
             numero_op=motor.numero_op,
-            tipo_falha=" + ".join(t.nome for t in laudo.tipos_falha),
+            tipo_falha=laudo_pdf.juntar_tipos([t.nome for t in laudo.tipos_falha]),
             garantia_procedente=laudo.garantia_procedente,
             desfecho=laudo.desfecho,
             analista=laudo.analista.nome,
@@ -1286,7 +1292,7 @@ def dashboard(
         por_status[status] = total
 
     # Mesma regra da lista de ocorrências: dias inteiros desde atualizada_em > 5 (ou seja, 6 ou mais).
-    limite = datetime.utcnow() - timedelta(days=DIAS_SEM_ATUALIZACAO + 1)
+    limite = agora_utc() - timedelta(days=DIAS_SEM_ATUALIZACAO + 1)
     sem_atualizacao = db.scalar(
         select(func.count())
         .select_from(models.Ocorrencia)

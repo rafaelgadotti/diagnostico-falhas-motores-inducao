@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database import Base
+from datas import agora_utc
 
 
 class PerfilUsuario(str, enum.Enum):
@@ -63,7 +64,7 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(255))
     perfil: Mapped[PerfilUsuario] = mapped_column(Enum(PerfilUsuario))
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora_utc)
 
 
 class Motor(Base):
@@ -94,7 +95,7 @@ class Motor(Base):
     modelo: Mapped[str | None] = mapped_column(String(120), nullable=True)
     fabricante: Mapped[str | None] = mapped_column(String(120), nullable=True)
     potencia_cv: Mapped[float | None] = mapped_column(Float, nullable=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora_utc)
 
 
 def _igual_a_data_abertura(contexto):
@@ -116,7 +117,7 @@ class Ocorrencia(Base):
         Enum(StatusOcorrencia), default=StatusOcorrencia.aberta
     )
     relato_tecnico: Mapped[str] = mapped_column(Text)
-    data_abertura: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    data_abertura: Mapped[datetime] = mapped_column(DateTime, default=agora_utc)
     data_conclusao: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     atualizada_em: Mapped[datetime] = mapped_column(DateTime, default=_igual_a_data_abertura)
 
@@ -132,7 +133,7 @@ class Evidencia(Base):
     ocorrencia_id: Mapped[int] = mapped_column(ForeignKey("ocorrencias.id"))
     tipo: Mapped[TipoEvidencia] = mapped_column(Enum(TipoEvidencia))
     caminho_arquivo: Mapped[str] = mapped_column(String(255))
-    enviado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    enviado_em: Mapped[datetime] = mapped_column(DateTime, default=agora_utc)
 
     ocorrencia: Mapped["Ocorrencia"] = relationship(back_populates="evidencias")
 
@@ -154,7 +155,7 @@ class PreDiagnostico(Base):
     tipo_falha_id: Mapped[int] = mapped_column(ForeignKey("tipos_falha.id"))
     confianca: Mapped[float] = mapped_column(Float)
     modelo_versao: Mapped[str] = mapped_column(String(50))
-    gerado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    gerado_em: Mapped[datetime] = mapped_column(DateTime, default=agora_utc)
 
     ocorrencia: Mapped["Ocorrencia"] = relationship()
     tipo_falha: Mapped["TipoFalha"] = relationship()
@@ -181,7 +182,7 @@ class Laudo(Base):
     desfecho: Mapped[Desfecho] = mapped_column(Enum(Desfecho))
     detalhes_desfecho: Mapped[str | None] = mapped_column(Text, nullable=True)
     numero_laudo: Mapped[str] = mapped_column(String(30), unique=True)
-    data_emissao: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    data_emissao: Mapped[datetime] = mapped_column(DateTime, default=agora_utc)
     arquivo_pdf: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     ocorrencia: Mapped["Ocorrencia"] = relationship()
@@ -225,4 +226,4 @@ class LogAuditoria(Base):
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
     acao: Mapped[str] = mapped_column(String(100))
     detalhes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, default=agora_utc)
