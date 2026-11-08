@@ -17,14 +17,17 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def hash_senha(senha: str) -> str:
+    """Gera o hash bcrypt da senha (a senha em si nunca é guardada)."""
     return bcrypt.hashpw(senha.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
 def verify_senha(senha_plana: str, senha_hash: str) -> bool:
+    """Confere uma senha com o hash guardado."""
     return bcrypt.checkpw(senha_plana.encode("utf-8"), senha_hash.encode("utf-8"))
 
 
 def criar_access_token(dados: dict) -> str:
+    """Gera o token JWT com validade de settings.access_token_expire_minutes."""
     expira_em = datetime.now(timezone.utc) + timedelta(
         minutes=settings.access_token_expire_minutes
     )
@@ -36,6 +39,7 @@ def get_usuario_atual(
     credenciais: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> models.Usuario:
+    """Dependência das rotas: lê o token, confere a validade e devolve o usuário ativo (401 se não)."""
     if credenciais is None:
         raise HTTPException(
             status_code=401,

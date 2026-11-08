@@ -3,10 +3,10 @@
 
 export type Normalizado = { ok: true; valor: string } | { ok: false; erro: string }
 
-export const MSG_CODIGO_BOMBA = "O código da motobomba tem 8 dígitos, ex.: 4121.1006."
-export const MSG_NUMERO_RAT = "O número da RAT aceita só números (3 a 7 dígitos)."
-export const MSG_NUMERO_OP = "A OP deve ter só números, ex.: 123456."
-export const MSG_NUMERO_OP_TAMANHO = "A OP tem 6 dígitos, ex.: 123456."
+const MSG_CODIGO_BOMBA = "O código da motobomba tem 8 dígitos, ex.: 4121.1006."
+const MSG_NUMERO_RAT = "O número da RAT aceita só números (3 a 7 dígitos)."
+const MSG_NUMERO_OP = "A OP deve ter só números, ex.: 123456."
+const MSG_NUMERO_OP_TAMANHO = "A OP tem 6 dígitos, ex.: 123456."
 
 export function normalizarCodigoBomba(texto: string): Normalizado {
   const achado = /^(\d{4})\.?(\d{4})$/.exec(texto.trim())
@@ -61,8 +61,8 @@ export function normalizarNumeroOp(texto: string): Normalizado {
   return { ok: true, valor: limpo }
 }
 
-export const TIPOS_IMAGEM_ACEITOS = ["image/jpeg", "image/png", "image/webp"]
-export const TAMANHO_MAXIMO_BYTES = 10 * 1024 * 1024
+const TIPOS_IMAGEM_ACEITOS = ["image/jpeg", "image/png", "image/webp"]
+const TAMANHO_MAXIMO_BYTES = 10 * 1024 * 1024
 
 // Devolve a mensagem de erro, ou null se o arquivo pode ser enviado.
 export function validarImagem(arquivo: File): string | null {

@@ -1,9 +1,9 @@
 import type { CasoParecido, PreDiagnostico, ScoresIA } from "@/lib/api"
 
-export const ROTULOS_IA = ["bobinagem_estator", "rolamento"] as const
+const ROTULOS_IA = ["bobinagem_estator", "rolamento"] as const
 export type RotuloIA = (typeof ROTULOS_IA)[number]
 
-export const NOME_ROTULO: Record<RotuloIA, string> = {
+const NOME_ROTULO: Record<RotuloIA, string> = {
   bobinagem_estator: "Bobinagem/Estator",
   rolamento: "Rolamento",
 }

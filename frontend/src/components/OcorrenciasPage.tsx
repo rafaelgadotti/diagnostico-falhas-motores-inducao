@@ -77,7 +77,7 @@ function normalizar(texto: string): string {
     .toLowerCase()
 }
 
-// Para o código da bomba: 41211006 e 4121.1006 devem achar o mesmo motor.
+// Para o código da motobomba: 41211006 e 4121.1006 devem achar a mesma motobomba.
 function semPontuacao(texto: string): string {
   return texto.replace(/[.\s]/g, "")
 }

@@ -450,7 +450,7 @@ export function NovaOcorrenciaPage() {
     try {
       let id = ocorrenciaId
       if (id === null) {
-        // 1. motor
+        // 1. motobomba (linha código + OP)
         let motor: Motor | null =
           motorCriado ?? (verificacao.estado === "par" ? verificacao.motor : null)
         if (!motor) {
@@ -564,7 +564,7 @@ export function NovaOcorrenciaPage() {
         </Aviso>
       )}
 
-      {/* a. Motor */}
+      {/* a. Motobomba */}
       <section className="rounded-xl border bg-card px-5 py-4">
         <h2 className={cn(tituloSecao, "mb-1 border-b pb-2.5")}>Motobomba</h2>
         <div className="mt-4 flex flex-col gap-5 sm:flex-row">

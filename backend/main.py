@@ -121,6 +121,7 @@ exigir_analista_ou_admin = exigir_perfil(
 
 @app.get("/")
 def status():
+    """Verificação simples de que a API está no ar."""
     return {"status": "ok"}
 
 
@@ -160,6 +161,7 @@ def criar_motor(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
+    """Cadastra a linha código + OP da motobomba (409 se o par já existe)."""
     novo_motor = models.Motor(**motor.model_dump())
     db.add(novo_motor)
     try:
@@ -273,6 +275,7 @@ def buscar_motor(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Busca a linha de um par código + OP (404 se não existe)."""
     try:
         codigo = normalizar_codigo_produto(codigo_produto_famac)
         op = normalizar_numero_op(numero_op)
@@ -391,6 +394,7 @@ def listar_usuarios(
     db: Session = Depends(get_db),
     _admin: models.Usuario = Depends(exigir_admin),
 ):
+    """Lista os usuários (só admin)."""
     return db.scalars(select(models.Usuario).order_by(models.Usuario.nome, models.Usuario.id)).all()
 
 
@@ -401,6 +405,7 @@ def criar_usuario(
     admin: models.Usuario = Depends(exigir_admin),
 ):
     # O e-mail já vem em minúsculas; a comparação também ignora maiúsculas dos usuários antigos.
+    """Cria um usuário com a senha guardada como hash (só admin)."""
     existente = db.scalar(
         select(models.Usuario.id).where(func.lower(models.Usuario.email) == usuario.email).limit(1)
     )
@@ -431,6 +436,7 @@ def alterar_ativo_usuario(
     db: Session = Depends(get_db),
     admin: models.Usuario = Depends(exigir_admin),
 ):
+    """Ativa ou desativa um usuário (só admin; o admin não pode desativar o próprio usuário)."""
     usuario = db.get(models.Usuario, usuario_id)
     if usuario is None:
         raise HTTPException(status_code=404, detail="Usuário não encontrado")
@@ -452,6 +458,7 @@ def alterar_ativo_usuario(
 
 @app.post("/login", response_model=TokenResponse)
 def login(dados: LoginRequest, db: Session = Depends(get_db)):
+    """Confere e-mail e senha e devolve o token de acesso com os dados do usuário."""
     usuario = db.scalar(
         select(models.Usuario).where(func.lower(models.Usuario.email) == normalizar_email(dados.email)).limit(1)
     )
@@ -472,6 +479,7 @@ def criar_ocorrencia(
     db: Session = Depends(get_db),
     usuario_atual: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
+    """Abre uma ocorrência para uma motobomba; quem registra vem do token."""
     motor = db.get(models.Motor, ocorrencia.motor_id)
     if motor is None:
         raise HTTPException(status_code=404, detail="Motobomba não encontrada")
@@ -500,6 +508,7 @@ def obter_ocorrencia(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Detalhe de uma ocorrência, com motobomba e evidências."""
     ocorrencia = db.scalar(
         select(models.Ocorrencia)
         .options(selectinload(models.Ocorrencia.evidencias))
@@ -522,6 +531,7 @@ def enviar_evidencia(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
+    """Recebe uma foto (etiqueta ou avaria), confere o tipo real do arquivo e grava em uploads/."""
     if db.get(models.Ocorrencia, ocorrencia_id) is None:
         raise HTTPException(status_code=404, detail="Ocorrência não encontrada")
 
@@ -591,6 +601,7 @@ def listar_ocorrencias(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Lista as ocorrências, da mais recente para a mais antiga."""
     return (
         db.query(models.Ocorrencia)
         .order_by(models.Ocorrencia.data_abertura.desc())
@@ -603,6 +614,7 @@ def listar_tipos_falha(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Lista os tipos de falha cadastrados."""
     return (
         db.query(models.TipoFalha)
         .order_by(models.TipoFalha.categoria, models.TipoFalha.nome)
@@ -665,6 +677,7 @@ def gerar_pre_diagnostico(
     usuario_atual: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
     # "def" (não "async def"): a inferência bloqueia e roda no pool de threads do FastAPI.
+    """Roda a IA (relato + fotos de avaria) e grava o pré-diagnóstico da ocorrência."""
     ocorrencia = db.get(models.Ocorrencia, ocorrencia_id)
     if ocorrencia is None:
         raise HTTPException(status_code=404, detail="Ocorrência não encontrada")
@@ -780,6 +793,7 @@ def obter_pre_diagnostico(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Devolve o último pré-diagnóstico gravado da ocorrência (404 se não houver)."""
     linhas = db.scalars(
         select(models.PreDiagnostico)
         .where(models.PreDiagnostico.ocorrencia_id == ocorrencia_id)
@@ -914,6 +928,7 @@ def assumir_analise(
     db: Session = Depends(get_db),
     usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
+    """Passa a ocorrência de Aberta para Em análise."""
     ocorrencia = _ocorrencia_travada(db, ocorrencia_id)
     S = models.StatusOcorrencia
     if ocorrencia.status == S.em_analise:
@@ -931,6 +946,7 @@ def aguardar_informacao(
     db: Session = Depends(get_db),
     usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
+    """Marca a ocorrência como aguardando informação."""
     ocorrencia = _ocorrencia_travada(db, ocorrencia_id)
     S = models.StatusOcorrencia
     if ocorrencia.status == S.aguardando_info:
@@ -946,6 +962,7 @@ def retomar_analise(
     db: Session = Depends(get_db),
     usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
+    """Volta de Aguardando informação para Em análise."""
     ocorrencia = _ocorrencia_travada(db, ocorrencia_id)
     S = models.StatusOcorrencia
     if ocorrencia.status != S.aguardando_info:
@@ -1018,6 +1035,7 @@ def registrar_laudo(
     db: Session = Depends(get_db),
     usuario: models.Usuario = Depends(exigir_analista_ou_admin),
 ):
+    """Emite o laudo (improcedente, com PDF) ou registra a decisão (procedente) e conclui a ocorrência."""
     ocorrencia = _ocorrencia_travada(db, ocorrencia_id)
     ja_tem_laudo = db.scalar(
         select(models.Laudo.id).where(models.Laudo.ocorrencia_id == ocorrencia_id).limit(1)
@@ -1103,6 +1121,7 @@ def obter_laudo(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Devolve o laudo ou a decisão registrada da ocorrência."""
     laudo = db.scalar(
         select(models.Laudo)
         .where(models.Laudo.ocorrencia_id == ocorrencia_id)
@@ -1174,6 +1193,7 @@ def baixar_pdf_laudo(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Baixa o PDF do laudo (gera de novo se o arquivo sumiu); procedente não tem PDF."""
     laudo = db.scalar(
         select(models.Laudo)
         .where(models.Laudo.ocorrencia_id == ocorrencia_id)
@@ -1257,6 +1277,7 @@ def dashboard(
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
+    """Números da tela Relatórios: status, laudos, tipos de falha, desfechos, IA e motobombas."""
     S = models.StatusOcorrencia
     por_status = {s: 0 for s in S}
     for status, total in db.execute(
@@ -1356,6 +1377,7 @@ def excluir_ocorrencia(
     db: Session = Depends(get_db),
     admin: models.Usuario = Depends(exigir_admin),
 ):
+    """Exclui uma ocorrência sem laudo, com evidências e arquivos (só admin; fica na auditoria)."""
     ocorrencia = _ocorrencia_travada(db, ocorrencia_id)
     tem_laudo = db.scalar(
         select(models.Laudo.id).where(models.Laudo.ocorrencia_id == ocorrencia_id).limit(1)

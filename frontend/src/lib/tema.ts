@@ -11,7 +11,7 @@ export function lerTema(): Tema {
   }
 }
 
-export function aplicarTema(tema: Tema) {
+function aplicarTema(tema: Tema) {
   document.documentElement.classList.toggle("dark", tema === "escuro")
 }
 

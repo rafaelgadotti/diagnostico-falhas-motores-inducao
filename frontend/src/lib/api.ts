@@ -1,6 +1,6 @@
 import { carregarAuth, limparAuth } from "./auth"
 
-export const API_BASE_URL = "http://127.0.0.1:8000"
+const API_BASE_URL = "http://127.0.0.1:8000"
 
 export type StatusOcorrencia =
   | "aberta"
@@ -130,7 +130,7 @@ export interface MotorNovo {
   potencia_cv?: number | null
 }
 
-// Devolve null quando não existe motor com esse par (404).
+// Devolve null quando não existe motobomba com esse par código + OP (404).
 export async function buscarMotor(
   codigoProdutoFamac: string,
   numeroOp: string
@@ -152,11 +152,6 @@ export interface OcorrenciaResumo {
   data_abertura: string
   numero_rat: string | null
   tem_laudo: boolean
-}
-
-export interface MotorHistorico {
-  total: number
-  ocorrencias: OcorrenciaResumo[]
 }
 
 // Motobomba = CÓDIGO (a OP identifica cada unidade fabricada); contagens somam todas as OPs.
@@ -211,12 +206,6 @@ export async function buscarHistoricoMotobomba(codigo: string): Promise<Motobomb
 export async function getMotobombas(q?: string, signal?: AbortSignal): Promise<MotobombaResumo[]> {
   const params = q ? `?${new URLSearchParams({ q })}` : ""
   const response = await apiFetch(`/motores${params}`, { signal })
-  if (!response.ok) throw await erroDaResposta(response)
-  return response.json()
-}
-
-export async function buscarHistoricoMotor(motorId: number): Promise<MotorHistorico> {
-  const response = await apiFetch(`/motores/${motorId}/ocorrencias`)
   if (!response.ok) throw await erroDaResposta(response)
   return response.json()
 }

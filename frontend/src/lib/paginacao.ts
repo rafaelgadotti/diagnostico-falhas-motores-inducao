@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-export const ITENS_POR_PAGINA = 10
+const ITENS_POR_PAGINA = 10
 
 /**
  * Paginação no navegador: a lista inteira já está carregada e só um pedaço é exibido.
