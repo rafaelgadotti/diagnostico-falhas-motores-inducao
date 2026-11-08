@@ -3,12 +3,14 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    Column,
     DateTime,
     Enum,
     Float,
     ForeignKey,
     Index,
     String,
+    Table,
     Text,
     UniqueConstraint,
 )
@@ -158,6 +160,16 @@ class PreDiagnostico(Base):
     tipo_falha: Mapped["TipoFalha"] = relationship()
 
 
+# Tipos de falha ADICIONAIS do laudo (o principal fica em laudos.tipo_falha_confirmado_id).
+# Uma motobomba pode ter mais de uma falha, ex.: Bobinagem/Estator + Rolamento.
+laudo_tipos_adicionais = Table(
+    "laudo_tipos_adicionais",
+    Base.metadata,
+    Column("laudo_id", ForeignKey("laudos.id", ondelete="CASCADE"), primary_key=True),
+    Column("tipo_falha_id", ForeignKey("tipos_falha.id"), primary_key=True),
+)
+
+
 class Laudo(Base):
     __tablename__ = "laudos"
 
@@ -175,6 +187,14 @@ class Laudo(Base):
     ocorrencia: Mapped["Ocorrencia"] = relationship()
     analista: Mapped["Usuario"] = relationship()
     tipo_falha_confirmado: Mapped["TipoFalha"] = relationship()
+    tipos_adicionais: Mapped[list["TipoFalha"]] = relationship(
+        secondary=laudo_tipos_adicionais, order_by="TipoFalha.nome"
+    )
+
+    @property
+    def tipos_falha(self) -> list["TipoFalha"]:
+        """Principal primeiro, depois os adicionais."""
+        return [self.tipo_falha_confirmado, *self.tipos_adicionais]
 
 
 class CasoHistorico(Base):

@@ -2,7 +2,7 @@ import re
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints, field_validator
+from pydantic import BaseModel, StringConstraints, field_validator, model_validator
 
 from models import CategoriaFalha, Desfecho, PerfilUsuario, StatusOcorrencia, TipoEvidencia
 
@@ -14,8 +14,8 @@ _CODIGO_BOMBA = re.compile(r"(\d{4})\.?(\d{4})")
 _NUMERO_OP = re.compile(r"[0-9]{6}")
 
 MSG_CODIGO_BOMBA = "O código da motobomba tem 8 dígitos, ex.: 4121.1006."
-MSG_NUMERO_OP = "A OP deve ter só números, ex.: 142295."
-MSG_NUMERO_OP_TAMANHO = "A OP tem 6 dígitos, ex.: 142295."
+MSG_NUMERO_OP = "A OP deve ter só números, ex.: 123456."
+MSG_NUMERO_OP_TAMANHO = "A OP tem 6 dígitos, ex.: 123456."
 MSG_NUMERO_RAT = "O número da RAT aceita só números (3 a 7 dígitos)."
 _NUMERO_RAT = re.compile(r"\d{3,7}")
 
@@ -281,7 +281,10 @@ class PreDiagnosticoResposta(BaseModel):
     gerado_em: datetime
     texto: FonteTexto
     foto: FonteFoto
+    # Principal (maior confiança). Mantido para compatibilidade; "sugestoes" traz todos.
     sugestao: SugestaoRead | None
+    # Todos os tipos sugeridos, do mais para o menos confiante (vazio = sem sugestão).
+    sugestoes: list[SugestaoRead] = []
     aviso: str = AVISO_PRE_DIAGNOSTICO
 
 
@@ -299,8 +302,13 @@ class MotorHistorico(BaseModel):
     ocorrencias: list[OcorrenciaResumo]
 
 
+MAX_TIPOS_ADICIONAIS = 3
+
+
 class LaudoCreate(BaseModel):
-    tipo_falha_id: int
+    tipo_falha_id: int  # tipo principal
+    # Outros tipos de falha encontrados na mesma motobomba (opcional).
+    tipos_adicionais_ids: list[int] = []
     garantia_procedente: bool
     desfecho: Desfecho  # a coluna laudos.desfecho é NOT NULL
     detalhes_desfecho: str | None = None
@@ -316,6 +324,17 @@ class LaudoCreate(BaseModel):
         if len(limpo) > 2000:
             raise ValueError("Os detalhes aceitam até 2000 caracteres.")
         return limpo
+
+    @model_validator(mode="after")
+    def _valida_tipos(self) -> "LaudoCreate":
+        adicionais = self.tipos_adicionais_ids
+        if len(adicionais) != len(set(adicionais)):
+            raise ValueError("Tipo de falha repetido.")
+        if self.tipo_falha_id in adicionais:
+            raise ValueError("O tipo principal não pode aparecer também entre os adicionais.")
+        if len(adicionais) > MAX_TIPOS_ADICIONAIS:
+            raise ValueError(f"No máximo {MAX_TIPOS_ADICIONAIS} tipos de falha adicionais.")
+        return self
 
 
 class UsuarioResumo(BaseModel):
@@ -334,7 +353,8 @@ class LaudoRead(BaseModel):
     numero_laudo: str
     data_emissao: datetime
     analista: UsuarioResumo
-    tipo_falha: TipoFalhaResumo
+    tipo_falha: TipoFalhaResumo  # principal
+    tipos_falha: list[TipoFalhaResumo]  # todos: principal primeiro, depois os adicionais
     garantia_procedente: bool
     desfecho: Desfecho
     detalhes_desfecho: str | None
@@ -350,7 +370,7 @@ class LaudoHistoricoItem(BaseModel):
     ocorrencia_id: int
     codigo_produto_famac: str | None
     numero_op: str | None
-    tipo_falha: str
+    tipo_falha: str  # todos os tipos, ex.: "Bobinagem/Estator + Rolamento"
     garantia_procedente: bool
     desfecho: Desfecho
     analista: str
@@ -361,6 +381,52 @@ class LaudoHistoricoItem(BaseModel):
 class ContagemTipoFalha(BaseModel):
     tipo_falha: str
     total: int
+
+
+class MotobombaResumo(BaseModel):
+    """Motobomba = CÓDIGO. Soma todas as OPs (unidades fabricadas) daquele código."""
+
+    codigo_produto_famac: str
+    total_ops: int  # OPs distintas cadastradas para o código
+    total_ocorrencias: int  # somando todas as OPs
+    total_laudos: int
+    ultima_ocorrencia_em: datetime | None  # data de abertura da ocorrência mais recente
+
+
+class MotobombaRanking(BaseModel):
+    codigo_produto_famac: str
+    total_ops: int
+    total_ocorrencias: int
+    total_laudos: int
+
+
+class VerificacaoMotobomba(BaseModel):
+    """Resposta do botão "Verificar motobomba" (código + OP informados no cadastro)."""
+
+    codigo_produto_famac: str  # normalizado (NNNN.NNNN)
+    numero_op: str  # normalizada
+    par_existe: bool  # já existe a linha código + OP
+    codigo_existe: bool  # o código já existe, com qualquer OP
+    motor: MotorRead | None  # a linha do par, quando existe
+    ocorrencias_do_par: int
+    ocorrencias_do_codigo: int  # todas as OPs do código
+    ops_do_codigo: int  # OPs distintas do código
+
+
+class OcorrenciaDaMotobomba(OcorrenciaResumo):
+    numero_op: str | None
+
+
+class MotobombaHistorico(BaseModel):
+    """Ocorrências de TODAS as OPs de um código (as mais recentes, até "limite")."""
+
+    codigo_produto_famac: str
+    total_ops: int
+    total_ocorrencias: int
+    total_laudos: int
+    ultima_ocorrencia_em: datetime | None
+    limite: int
+    ocorrencias: list[OcorrenciaDaMotobomba]
 
 
 class ConcordanciaIA(BaseModel):
@@ -382,6 +448,9 @@ class DashboardResposta(BaseModel):
     por_garantia: dict[str, int]  # {"procedente": n, "improcedente": n}
     por_desfecho: dict[Desfecho, int]
     ia: ConcordanciaIA
+    total_motobombas: int  # cadastradas com código e OP
+    # As 5 com mais ocorrências, só entre as que têm 2 ou mais.
+    motobombas_reincidentes: list[MotobombaRanking]
 
 
 class ExclusaoResposta(BaseModel):

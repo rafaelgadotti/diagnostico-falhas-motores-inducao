@@ -413,7 +413,8 @@ def _montar_pdf(d: DadosLaudoPdf, compacto: bool) -> tuple[bytes, int]:
 
     # (5) Diagnóstico
     historia.append(_secao("Diagnóstico", e))
-    historia.append(_ficha([("Tipo de falha", d.tipo_falha)], largura, e, colunas=1))
+    rotulo_tipo = "Tipos de falha" if " + " in d.tipo_falha else "Tipo de falha"
+    historia.append(_ficha([(rotulo_tipo, d.tipo_falha)], largura, e, colunas=1))
     fotos = _grade_fotos(d.fotos, largura, e, altura=32 * mm if compacto else 42 * mm)
     if fotos is not None:
         historia += [Spacer(1, 3 * mm), Paragraph("Fotos da avaria", e["rotulo"]), Spacer(1, 1.5 * mm), fotos]

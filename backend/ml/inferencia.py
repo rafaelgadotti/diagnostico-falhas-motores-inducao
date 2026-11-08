@@ -176,9 +176,10 @@ def combinar_fontes(texto: dict, foto: dict) -> dict | None:
 
     Um rótulo é "indicado" por uma fonte quando texto >= LIMIAR_TEXTO ou foto >= LIMIAR_FOTO.
     Só há pré-seleção quando as DUAS fontes estão disponíveis e indicam o MESMO rótulo; se os dois
-    rótulos forem indicados pelas duas, vence o de maior média. Se só uma fonte indica, ou se elas
-    divergem, não há pré-seleção (os scores de cada fonte continuam sendo devolvidos).
-    Confiança = média dos dois scores do rótulo escolhido.
+    rótulos forem indicados pelas duas, os dois são sugeridos (a motobomba pode ter as duas falhas),
+    e o de maior média é o principal. Se só uma fonte indica, ou se elas divergem, não há
+    pré-seleção (os scores de cada fonte continuam sendo devolvidos).
+    Confiança = média dos dois scores do rótulo. "todos" traz os indicados, do maior para o menor.
     """
     if not (texto.get("disponivel") and foto.get("disponivel")):
         return None
@@ -190,5 +191,8 @@ def combinar_fontes(texto: dict, foto: dict) -> dict | None:
     if not indicados:
         return None
     media = lambda r: (texto["scores"][r] + foto["scores"][r]) / 2  # noqa: E731
-    escolhido = max(indicados, key=media)
-    return {"rotulo": escolhido, "nome": NOME_TIPO_FALHA[escolhido], "confianca": media(escolhido)}
+    todos = [
+        {"rotulo": r, "nome": NOME_TIPO_FALHA[r], "confianca": media(r)}
+        for r in sorted(indicados, key=media, reverse=True)
+    ]
+    return {**todos[0], "todos": todos}

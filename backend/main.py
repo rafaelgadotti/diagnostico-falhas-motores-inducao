@@ -9,10 +9,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, distinct, func, literal, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -34,9 +34,13 @@ from schemas import (
     LaudoRead,
     LoginRequest,
     MotorCreate,
+    MotobombaHistorico,
+    MotobombaRanking,
+    MotobombaResumo,
     MotorHistorico,
     MotorRead,
     OcorrenciaCreate,
+    OcorrenciaDaMotobomba,
     OcorrenciaDetalhe,
     OcorrenciaRead,
     OcorrenciaResumo,
@@ -49,6 +53,7 @@ from schemas import (
     UsuarioCreate,
     UsuarioRead,
     UsuarioResumo,
+    VerificacaoMotobomba,
     normalizar_codigo_produto,
     normalizar_email,
     normalizar_numero_op,
@@ -185,12 +190,80 @@ def criar_motor(
     return novo_motor
 
 
-@app.get("/motores", response_model=list[MotorRead])
+def _consulta_motobombas(codigos=None):
+    """Motobombas agrupadas por CÓDIGO (somando todas as OPs daquele código).
+
+    Devolve (consulta, total_ocorrencias, ultima). `codigos` (subconsulta de códigos) restringe
+    a quais códigos entram. Motores sem código ficam de fora.
+    """
+    ocorrencias = (
+        select(
+            models.Ocorrencia.motor_id.label("motor_id"),
+            func.count(models.Ocorrencia.id).label("total"),
+            func.max(models.Ocorrencia.data_abertura).label("ultima"),
+        )
+        .group_by(models.Ocorrencia.motor_id)
+        .subquery()
+    )
+    laudos = (
+        select(models.Ocorrencia.motor_id.label("motor_id"), func.count(models.Laudo.id).label("total"))
+        .join(models.Laudo, models.Laudo.ocorrencia_id == models.Ocorrencia.id)
+        .group_by(models.Ocorrencia.motor_id)
+        .subquery()
+    )
+    total_ocorrencias = func.coalesce(func.sum(ocorrencias.c.total), 0)
+    ultima = func.max(ocorrencias.c.ultima)
+    consulta = (
+        select(
+            models.Motor.codigo_produto_famac.label("codigo_produto_famac"),
+            func.count(distinct(models.Motor.numero_op)).label("total_ops"),
+            total_ocorrencias.label("total_ocorrencias"),
+            func.coalesce(func.sum(laudos.c.total), 0).label("total_laudos"),
+            ultima.label("ultima_ocorrencia_em"),
+        )
+        .outerjoin(ocorrencias, ocorrencias.c.motor_id == models.Motor.id)
+        .outerjoin(laudos, laudos.c.motor_id == models.Motor.id)
+        .where(models.Motor.codigo_produto_famac.is_not(None))
+        .group_by(models.Motor.codigo_produto_famac)
+    )
+    if codigos is not None:
+        consulta = consulta.where(models.Motor.codigo_produto_famac.in_(codigos))
+    return consulta, total_ocorrencias, ultima
+
+
+@app.get("/motores", response_model=list[MotobombaResumo])
 def listar_motores(
+    q: str | None = None,
+    limit: int | None = Query(default=None, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     _usuario: models.Usuario = Depends(get_usuario_atual),
 ):
-    return db.scalars(select(models.Motor).order_by(models.Motor.criado_em.desc())).all()
+    """Motobombas (uma por CÓDIGO, somando todas as OPs), da ocorrência mais recente para a mais antiga.
+
+    q encontra o código (com ou sem ponto) OU qualquer OP daquele código; o grupo inteiro do
+    código entra (todas as OPs), não só a OP buscada. Sem limit, devolve a lista inteira, como as
+    outras listagens (a tela pagina no navegador); limit/offset ficam para quem precisar.
+    """
+    codigos = None
+    termo = (q or "").strip()
+    if termo:
+        filtros = [models.Motor.numero_op.ilike(_padrao_like(termo), escape="\\")]
+        sem_ponto = termo.replace(".", "")
+        if sem_ponto:
+            filtros.append(
+                func.replace(models.Motor.codigo_produto_famac, ".", "").ilike(
+                    _padrao_like(sem_ponto), escape="\\"
+                )
+            )
+        codigos = select(models.Motor.codigo_produto_famac).where(or_(*filtros))
+    consulta, _total, ultima = _consulta_motobombas(codigos)
+    consulta = consulta.order_by(
+        ultima.desc().nulls_last(), models.Motor.codigo_produto_famac.desc()
+    ).offset(offset)
+    if limit is not None:
+        consulta = consulta.limit(limit)
+    return [MotobombaResumo(**linha._mapping) for linha in db.execute(consulta)]
 
 
 @app.get("/motores/buscar", response_model=MotorRead)
@@ -215,6 +288,99 @@ def buscar_motor(
     if motor is None:
         raise HTTPException(status_code=404, detail="Motobomba não encontrada")
     return motor
+
+
+
+@app.get("/motores/verificar", response_model=VerificacaoMotobomba)
+def verificar_motobomba(
+    codigo_produto_famac: str,
+    numero_op: str,
+    db: Session = Depends(get_db),
+    _usuario: models.Usuario = Depends(get_usuario_atual),
+):
+    """Só leitura: o par código + OP já existe? E o código, com qualquer OP? Com as contagens."""
+    try:
+        codigo = normalizar_codigo_produto(codigo_produto_famac)
+        op = normalizar_numero_op(numero_op)
+    except ValueError as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+
+    motor = db.scalar(
+        select(models.Motor).where(models.Motor.codigo_produto_famac == codigo, models.Motor.numero_op == op)
+    )
+    ids_do_codigo = select(models.Motor.id).where(models.Motor.codigo_produto_famac == codigo)
+    ops_do_codigo = db.scalar(
+        select(func.count(distinct(models.Motor.numero_op))).where(models.Motor.codigo_produto_famac == codigo)
+    )
+    ocorrencias_do_codigo = db.scalar(
+        select(func.count()).select_from(models.Ocorrencia).where(models.Ocorrencia.motor_id.in_(ids_do_codigo))
+    )
+    ocorrencias_do_par = (
+        db.scalar(select(func.count()).select_from(models.Ocorrencia).where(models.Ocorrencia.motor_id == motor.id))
+        if motor
+        else 0
+    )
+    codigo_existe = bool(
+        db.scalar(select(models.Motor.id).where(models.Motor.codigo_produto_famac == codigo).limit(1))
+    )
+    return VerificacaoMotobomba(
+        codigo_produto_famac=codigo,
+        numero_op=op,
+        par_existe=motor is not None,
+        codigo_existe=codigo_existe,
+        motor=motor,
+        ocorrencias_do_par=ocorrencias_do_par or 0,
+        ocorrencias_do_codigo=ocorrencias_do_codigo or 0,
+        ops_do_codigo=ops_do_codigo or 0,
+    )
+
+
+LIMITE_HISTORICO_MOTOBOMBA = 50
+
+
+@app.get("/motores/codigo/{codigo}/ocorrencias", response_model=MotobombaHistorico)
+def historico_da_motobomba(
+    codigo: str,
+    db: Session = Depends(get_db),
+    _usuario: models.Usuario = Depends(get_usuario_atual),
+):
+    """Ocorrências de TODAS as OPs de um código (as 50 mais recentes), com o resumo do código."""
+    try:
+        codigo = normalizar_codigo_produto(codigo)
+    except ValueError as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+
+    consulta, _total, _ultima = _consulta_motobombas(select(literal(codigo)))
+    resumo = db.execute(consulta).first()
+    if resumo is None:
+        raise HTTPException(status_code=404, detail="Motobomba não encontrada")
+
+    linhas = db.execute(
+        select(models.Ocorrencia, models.Motor.numero_op)
+        .join(models.Motor, models.Ocorrencia.motor_id == models.Motor.id)
+        .where(models.Motor.codigo_produto_famac == codigo)
+        .order_by(models.Ocorrencia.data_abertura.desc(), models.Ocorrencia.id.desc())
+        .limit(LIMITE_HISTORICO_MOTOBOMBA)
+    ).all()
+    com_laudo = set(
+        db.scalars(select(models.Laudo.ocorrencia_id).where(models.Laudo.ocorrencia_id.in_([o.id for o, _ in linhas])))
+    )
+    return MotobombaHistorico(
+        **resumo._mapping,
+        limite=LIMITE_HISTORICO_MOTOBOMBA,
+        ocorrencias=[
+            OcorrenciaDaMotobomba(
+                id=o.id,
+                cliente_nome=o.cliente_nome,
+                status=o.status,
+                data_abertura=o.data_abertura,
+                numero_rat=o.numero_rat,
+                tem_laudo=o.id in com_laudo,
+                numero_op=op,
+            )
+            for o, op in linhas
+        ],
+    )
 
 
 MSG_EMAIL_DUPLICADO = "Já existe um usuário com este e-mail."
@@ -465,14 +631,15 @@ def _montar_resposta(
     gerado_em: datetime,
     texto: dict,
     foto: dict,
-    sugestao: SugestaoRead | None,
+    sugestoes: list[SugestaoRead],
 ) -> PreDiagnosticoResposta:
     return PreDiagnosticoResposta(
         ocorrencia_id=ocorrencia_id,
         gerado_em=gerado_em,
         texto=FonteTexto(**texto),
         foto=FonteFoto(**foto),
-        sugestao=sugestao,
+        sugestao=sugestoes[0] if sugestoes else None,
+        sugestoes=sugestoes,
     )
 
 
@@ -554,12 +721,11 @@ def gerar_pre_diagnostico(
     for fonte, versao in ((texto, versao_texto), (foto, versao_foto)):
         if fonte["disponivel"]:
             novas += [linha(r, versao, fonte["scores"][r]) for r in inferencia.ROTULOS]
-    sugestao = None
-    if sugerido is not None:
-        novas.append(linha(sugerido["rotulo"], VERSAO_SUGESTAO, sugerido["confianca"]))
-        sugestao = SugestaoRead(
-            tipo_falha_id=tipos[sugerido["nome"]].id, nome=sugerido["nome"], confianca=sugerido["confianca"]
-        )
+    # Uma linha de sugestão por tipo indicado (pode ser mais de um), da maior para a menor confiança.
+    sugestoes: list[SugestaoRead] = []
+    for s in (sugerido["todos"] if sugerido is not None else []):
+        novas.append(linha(s["rotulo"], VERSAO_SUGESTAO, s["confianca"]))
+        sugestoes.append(SugestaoRead(tipo_falha_id=tipos[s["nome"]].id, nome=s["nome"], confianca=s["confianca"]))
 
     # Uma transação só: substitui tudo o que existia desta ocorrência.
     try:
@@ -583,15 +749,26 @@ def gerar_pre_diagnostico(
             usuario_atual.id,
             "ia_analise_solicitada",
             ocorrencia_id,
-            {"tipo_sugerido": sugestao.nome if sugestao else "sem_sugestao"},
+            {"tipo_sugerido": " + ".join(s.nome for s in sugestoes) if sugestoes else "sem_sugestao"},
         )
+        # Rodar a IA é começar a trabalhar na ocorrência: "Aberta" passa a "Em análise".
+        if atual.status == models.StatusOcorrencia.aberta:
+            atual.status = models.StatusOcorrencia.em_analise
+            atual.atualizada_em = agora
+            registrar_auditoria(
+                db,
+                usuario_atual.id,
+                "analise_assumida",
+                ocorrencia_id,
+                {"status": atual.status.value, "automatico": "analise_ia"},
+            )
         db.commit()
     except BaseException:
         db.rollback()
         raise
 
     foto_resposta = {k: foto[k] for k in ("disponivel", "motivo", "n_fotos", "scores")}
-    return _montar_resposta(ocorrencia_id, agora, texto, foto_resposta, sugestao)
+    return _montar_resposta(ocorrencia_id, agora, texto, foto_resposta, sugestoes)
 
 
 @app.get(
@@ -614,11 +791,11 @@ def obter_pre_diagnostico(
 
     por_nome = {nome: rotulo for rotulo, nome in inferencia.NOME_TIPO_FALHA.items()}
     scores: dict[str, dict[str, float]] = {"texto": {}, "foto": {}}
-    sugestao = None
+    sugestoes: list[SugestaoRead] = []
     for l in linhas:
         if l.modelo_versao.startswith("sugestao"):
-            sugestao = SugestaoRead(
-                tipo_falha_id=l.tipo_falha_id, nome=l.tipo_falha.nome, confianca=l.confianca
+            sugestoes.append(
+                SugestaoRead(tipo_falha_id=l.tipo_falha_id, nome=l.tipo_falha.nome, confianca=l.confianca)
             )
         elif l.modelo_versao.startswith("texto") and l.tipo_falha.nome in por_nome:
             scores["texto"][por_nome[l.tipo_falha.nome]] = l.confianca
@@ -638,7 +815,8 @@ def obter_pre_diagnostico(
         "n_fotos": None,  # não é gravado
         "scores": scores["foto"] or None,
     }
-    return _montar_resposta(ocorrencia_id, max(l.gerado_em for l in linhas), texto, foto, sugestao)
+    sugestoes.sort(key=lambda x: x.confianca, reverse=True)
+    return _montar_resposta(ocorrencia_id, max(l.gerado_em for l in linhas), texto, foto, sugestoes)
 
 
 @app.get("/motores/{motor_id}/ocorrencias", response_model=MotorHistorico)
@@ -775,20 +953,29 @@ def retomar_analise(
     return _mudar_status(db, ocorrencia, usuario, S.em_analise, "analise_retomada")
 
 
-def _concordancia_com_ia(db: Session, ocorrencia_id: int, tipo_escolhido_id: int) -> tuple[str, int | None]:
-    """Compara a escolha do analista com a sugestão gravada em pre_diagnosticos (no momento da emissão)."""
+def _concordancia_com_ia(
+    db: Session, ocorrencia_id: int, tipos_escolhidos: list[int]
+) -> tuple[str, int | None, list[int]]:
+    """Compara a escolha do analista com a sugestão gravada em pre_diagnosticos (no momento da emissão).
+
+    Concorda quando o CONJUNTO de tipos escolhidos é igual ao conjunto sugerido (a IA pode sugerir
+    mais de um). Devolve (categoria, tipo sugerido principal, todos os sugeridos).
+    """
     linhas = db.scalars(
         select(models.PreDiagnostico)
         .where(models.PreDiagnostico.ocorrencia_id == ocorrencia_id)
         .order_by(models.PreDiagnostico.id)
     ).all()
     if not linhas:
-        return "ia_nao_usada", None
-    sugestoes = [l for l in linhas if l.modelo_versao.startswith("sugestao")]
+        return "ia_nao_usada", None, []
+    sugestoes = sorted(
+        (l for l in linhas if l.modelo_versao.startswith("sugestao")), key=lambda l: l.confianca, reverse=True
+    )
     if not sugestoes:
-        return "ia_sem_sugestao", None
-    sugerido = sugestoes[-1].tipo_falha_id
-    return ("ia_concordou" if sugerido == tipo_escolhido_id else "ia_discordou"), sugerido
+        return "ia_sem_sugestao", None, []
+    sugeridos = [l.tipo_falha_id for l in sugestoes]
+    categoria = "ia_concordou" if set(sugeridos) == set(tipos_escolhidos) else "ia_discordou"
+    return categoria, sugeridos[0], sugeridos
 
 
 def _proximo_numero_laudo(db: Session, ano: int) -> str:
@@ -813,6 +1000,7 @@ def _laudo_read(laudo: models.Laudo, ia: str | None) -> LaudoRead:
         tipo_falha=TipoFalhaResumo(
             id=laudo.tipo_falha_confirmado.id, nome=laudo.tipo_falha_confirmado.nome
         ),
+        tipos_falha=[TipoFalhaResumo(id=t.id, nome=t.nome) for t in laudo.tipos_falha],
         garantia_procedente=laudo.garantia_procedente,
         desfecho=laudo.desfecho,
         detalhes_desfecho=laudo.detalhes_desfecho,
@@ -841,9 +1029,13 @@ def registrar_laudo(
     tipo = db.get(models.TipoFalha, corpo.tipo_falha_id)
     if tipo is None:
         raise HTTPException(status_code=422, detail="Tipo de falha inexistente.")
+    adicionais = [db.get(models.TipoFalha, i) for i in corpo.tipos_adicionais_ids]
+    if any(t is None for t in adicionais):
+        raise HTTPException(status_code=422, detail="Tipo de falha adicional inexistente.")
 
     agora = datetime.utcnow()
-    ia, tipo_sugerido = _concordancia_com_ia(db, ocorrencia_id, tipo.id)
+    escolhidos = [tipo.id, *(t.id for t in adicionais)]
+    ia, tipo_sugerido, tipos_sugeridos = _concordancia_com_ia(db, ocorrencia_id, escolhidos)
 
     laudo = None
     for tentativa in range(3):
@@ -861,6 +1053,7 @@ def registrar_laudo(
                     data_emissao=agora,
                     arquivo_pdf=None,
                 )
+                laudo.tipos_adicionais = list(adicionais)
                 db.add(laudo)
                 db.flush()
             break
@@ -885,9 +1078,11 @@ def registrar_laudo(
         {
             "numero_laudo": laudo.numero_laudo,
             "tipo_falha_id": tipo.id,
+            "tipos_adicionais_ids": [t.id for t in adicionais],
             "garantia_procedente": corpo.garantia_procedente,
             "ia": ia,
             "tipo_sugerido": tipo_sugerido,
+            "tipos_sugeridos": tipos_sugeridos,
         },
     )
     db.commit()
@@ -944,7 +1139,7 @@ def _dados_pdf(db: Session, laudo: models.Laudo) -> laudo_pdf.DadosLaudoPdf:
         data_abertura=ocorrencia.data_abertura,
         data_conclusao=ocorrencia.data_conclusao,
         analista=laudo.analista.nome,
-        tipo_falha=laudo.tipo_falha_confirmado.nome,
+        tipo_falha=" + ".join(t.nome for t in laudo.tipos_falha),
         desfecho=laudo.desfecho.value,
         conclusao=laudo.detalhes_desfecho,
         codigo_motobomba=ocorrencia.motor.codigo_produto_famac,
@@ -1013,7 +1208,11 @@ def listar_laudos(
         select(models.Laudo, models.Motor)
         .join(models.Ocorrencia, models.Laudo.ocorrencia_id == models.Ocorrencia.id)
         .join(models.Motor, models.Ocorrencia.motor_id == models.Motor.id)
-        .options(selectinload(models.Laudo.analista), selectinload(models.Laudo.tipo_falha_confirmado))
+        .options(
+            selectinload(models.Laudo.analista),
+            selectinload(models.Laudo.tipo_falha_confirmado),
+            selectinload(models.Laudo.tipos_adicionais),
+        )
         .order_by(models.Laudo.data_emissao.desc(), models.Laudo.id.desc())
     )
     termo = (q or "").strip()
@@ -1037,7 +1236,7 @@ def listar_laudos(
             ocorrencia_id=laudo.ocorrencia_id,
             codigo_produto_famac=motor.codigo_produto_famac,
             numero_op=motor.numero_op,
-            tipo_falha=laudo.tipo_falha_confirmado.nome,
+            tipo_falha=" + ".join(t.nome for t in laudo.tipos_falha),
             garantia_procedente=laudo.garantia_procedente,
             desfecho=laudo.desfecho,
             analista=laudo.analista.nome,
@@ -1073,13 +1272,20 @@ def dashboard(
         .where(models.Ocorrencia.status != S.concluida, models.Ocorrencia.atualizada_em <= limite)
     )
 
+    # Cada tipo do laudo conta uma vez: o principal e os adicionais (um laudo com dois tipos
+    # aparece nas duas barras).
+    tipos_dos_laudos = union_all(
+        select(models.Laudo.tipo_falha_confirmado_id.label("tipo_id")),
+        select(models.laudo_tipos_adicionais.c.tipo_falha_id.label("tipo_id")),
+    ).subquery()
+    total_por_tipo = func.count(tipos_dos_laudos.c.tipo_id)
     por_tipo = [
         ContagemTipoFalha(tipo_falha=nome, total=total)
         for nome, total in db.execute(
-            select(models.TipoFalha.nome, func.count(models.Laudo.id))
-            .join(models.Laudo, models.Laudo.tipo_falha_confirmado_id == models.TipoFalha.id)
+            select(models.TipoFalha.nome, total_por_tipo)
+            .join(tipos_dos_laudos, tipos_dos_laudos.c.tipo_id == models.TipoFalha.id)
             .group_by(models.TipoFalha.nome)
-            .order_by(func.count(models.Laudo.id).desc(), models.TipoFalha.nome)
+            .order_by(total_por_tipo.desc(), models.TipoFalha.nome)
         )
     ]
 
@@ -1108,6 +1314,27 @@ def dashboard(
             ia[categoria] += 1
     comparaveis = ia["ia_concordou"] + ia["ia_discordou"]
 
+    # Motobombas = CÓDIGOS distintos; ranking das 5 que mais voltaram (2+ ocorrências somando as OPs).
+    total_motobombas = db.scalar(
+        select(func.count(distinct(models.Motor.codigo_produto_famac))).where(
+            models.Motor.codigo_produto_famac.is_not(None)
+        )
+    )
+    base, total_oc, ultima = _consulta_motobombas()
+    reincidentes = [
+        MotobombaRanking(
+            codigo_produto_famac=l.codigo_produto_famac,
+            total_ops=l.total_ops,
+            total_ocorrencias=l.total_ocorrencias,
+            total_laudos=l.total_laudos,
+        )
+        for l in db.execute(
+            base.having(total_oc >= 2)
+            .order_by(total_oc.desc(), ultima.desc(), models.Motor.codigo_produto_famac.desc())
+            .limit(5)
+        )
+    ]
+
     return DashboardResposta(
         total_ocorrencias=sum(por_status.values()),
         por_status=por_status,
@@ -1118,6 +1345,8 @@ def dashboard(
         por_garantia=por_garantia,
         por_desfecho=por_desfecho,
         ia=ConcordanciaIA(**ia, taxa_concordancia=ia["ia_concordou"] / comparaveis if comparaveis else None),
+        total_motobombas=total_motobombas or 0,
+        motobombas_reincidentes=reincidentes,
     )
 
 
