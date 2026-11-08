@@ -7,6 +7,8 @@ import { DashboardPage } from "@/components/DashboardPage"
 import { HistoricoPage } from "@/components/HistoricoPage"
 import { LaudoPage } from "@/components/LaudoPage"
 import { LoginPage } from "@/components/LoginPage"
+import { MotobombaPage } from "@/components/MotobombaPage"
+import { MotobombasPage } from "@/components/MotobombasPage"
 import { OcorrenciaDetalhePage } from "@/components/OcorrenciaDetalhePage"
 import { NovaOcorrenciaPage } from "@/components/NovaOcorrenciaPage"
 import { OcorrenciasPage } from "@/components/OcorrenciasPage"
@@ -46,6 +48,8 @@ function App() {
             path="/ocorrencias/:id"
             element={<OcorrenciaDetalhePage perfil={auth.usuario.perfil} />}
           />
+          <Route path="/motobombas" element={<MotobombasPage />} />
+          <Route path="/motobombas/:codigo" element={<MotobombaPage />} />
           <Route path="/relatorios" element={<DashboardPage />} />
           {/* Endereço antigo da tela de relatórios. */}
           <Route path="/dashboard" element={<Navigate to="/relatorios" replace />} />

@@ -136,7 +136,9 @@ function Resultado({ r }: { r: PreDiagnostico }) {
       <div className="rounded-lg border bg-muted/40 px-3.5 py-3">
         <div className={rotuloClasse}>Sugestão</div>
         {r.sugestao ? (
-          <div className="mt-1 text-sm font-semibold">{r.sugestao.nome}</div>
+          <div className="mt-1 text-sm font-semibold">
+            {(r.sugestoes?.length ? r.sugestoes : [r.sugestao]).map((s) => s.nome).join(" + ")}
+          </div>
         ) : (
           <>
             <div className="mt-1 text-sm font-semibold">Sem sugestão automática</div>

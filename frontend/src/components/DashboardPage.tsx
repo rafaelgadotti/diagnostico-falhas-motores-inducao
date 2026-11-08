@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
-import { TriangleAlert } from "lucide-react"
+import { Link } from "react-router-dom"
+import { ChevronRight, TriangleAlert } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -114,8 +115,68 @@ function Conteudo({ d }: { d: Dashboard }) {
         </Cartao>
       </section>
 
+      <section className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
+        <Cartao titulo="Motobombas cadastradas">
+          <div className="text-3xl leading-none font-bold">{d.total_motobombas}</div>
+          <p className="mt-3 text-[11px] text-muted-foreground">
+            Agrupado pelo código da motobomba; a OP identifica cada unidade fabricada.
+          </p>
+          <Link
+            to="/motobombas"
+            className="mt-3 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Ver todas as motobombas
+            <ChevronRight className="size-3.5" />
+          </Link>
+        </Cartao>
+        <div className="lg:col-span-2">
+          <Reincidentes itens={d.motobombas_reincidentes} />
+        </div>
+      </section>
+
       <IaAnalista ia={d.ia} />
     </>
+  )
+}
+
+function Reincidentes({ itens }: { itens: Dashboard["motobombas_reincidentes"] }) {
+  return (
+    <Cartao titulo="Motobombas com mais de uma ocorrência">
+      {itens.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">
+          Nenhuma motobomba com mais de uma ocorrência ainda.
+        </p>
+      ) : (
+        <ol data-zebra className="flex flex-col divide-y">
+          {itens.map((m, i) => (
+            <li key={m.codigo_produto_famac}>
+              <Link
+                to={`/motobombas/${encodeURIComponent(m.codigo_produto_famac)}`}
+                className="flex items-center gap-3 rounded-md px-1 py-2 hover:bg-(--list-hover)"
+              >
+                <span className="w-4 text-right text-[11px] text-muted-foreground tabular-nums">{i + 1}</span>
+                <span className="flex-1 font-mono text-xs">
+                  <span className="font-semibold">{m.codigo_produto_famac}</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {m.total_ops} {m.total_ops === 1 ? "OP" : "OPs"}
+                  </span>
+                </span>
+                <span className="text-xs tabular-nums">
+                  <span className="font-semibold">{m.total_ocorrencias}</span> ocorrências
+                </span>
+                <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">
+                  {m.total_laudos} {m.total_laudos === 1 ? "laudo" : "laudos"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="mt-3 text-[11px] text-muted-foreground">
+        As 5 que mais voltaram, só entre as que têm 2 ou mais ocorrências.
+      </p>
+    </Cartao>
   )
 }
 

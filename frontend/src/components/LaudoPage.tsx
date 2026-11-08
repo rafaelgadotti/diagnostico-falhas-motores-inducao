@@ -147,7 +147,10 @@ function Conteudo({
   const fotos = o.evidencias.filter((e) => e.tipo === "foto")
 
   const dados: [string, string][] = [
-    ["Tipo de falha", laudo.tipo_falha.nome],
+    [
+      laudo.tipos_falha.length > 1 ? "Tipos de falha" : "Tipo de falha",
+      laudo.tipos_falha.map((t) => t.nome).join(" + "),
+    ],
     ["Garantia", laudo.garantia_procedente ? "Procedente" : "Improcedente"],
     ["Desfecho", desfechoLabels[laudo.desfecho]],
     ["Analista responsável", laudo.analista.nome],

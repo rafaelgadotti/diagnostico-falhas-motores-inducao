@@ -159,6 +159,62 @@ export interface MotorHistorico {
   ocorrencias: OcorrenciaResumo[]
 }
 
+// Motobomba = CÓDIGO (a OP identifica cada unidade fabricada); contagens somam todas as OPs.
+export interface MotobombaResumo {
+  codigo_produto_famac: string
+  total_ops: number
+  total_ocorrencias: number
+  total_laudos: number
+  ultima_ocorrencia_em: string | null
+}
+
+// Resposta do botão "Verificar motobomba".
+export interface VerificacaoMotobomba {
+  codigo_produto_famac: string
+  numero_op: string
+  par_existe: boolean
+  codigo_existe: boolean
+  motor: Motor | null
+  ocorrencias_do_par: number
+  ocorrencias_do_codigo: number
+  ops_do_codigo: number
+}
+
+export async function verificarMotobomba(
+  codigoProdutoFamac: string,
+  numeroOp: string
+): Promise<VerificacaoMotobomba> {
+  const params = new URLSearchParams({ codigo_produto_famac: codigoProdutoFamac, numero_op: numeroOp })
+  const response = await apiFetch(`/motores/verificar?${params}`)
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export interface OcorrenciaDaMotobomba extends OcorrenciaResumo {
+  numero_op: string | null
+}
+
+// Ocorrências de TODAS as OPs de um código (as mais recentes, até "limite").
+export interface MotobombaHistorico extends MotobombaResumo {
+  limite: number
+  ocorrencias: OcorrenciaDaMotobomba[]
+}
+
+// null = código sem nenhuma motobomba cadastrada (404).
+export async function buscarHistoricoMotobomba(codigo: string): Promise<MotobombaHistorico | null> {
+  const response = await apiFetch(`/motores/codigo/${encodeURIComponent(codigo)}/ocorrencias`)
+  if (response.status === 404) return null
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
+export async function getMotobombas(q?: string, signal?: AbortSignal): Promise<MotobombaResumo[]> {
+  const params = q ? `?${new URLSearchParams({ q })}` : ""
+  const response = await apiFetch(`/motores${params}`, { signal })
+  if (!response.ok) throw await erroDaResposta(response)
+  return response.json()
+}
+
 export async function buscarHistoricoMotor(motorId: number): Promise<MotorHistorico> {
   const response = await apiFetch(`/motores/${motorId}/ocorrencias`)
   if (!response.ok) throw await erroDaResposta(response)
@@ -343,12 +399,15 @@ export interface PreDiagnostico {
   gerado_em: string
   texto: FonteTexto
   foto: FonteFoto
+  // Principal (maior confiança); "sugestoes" traz todos, do mais para o menos confiante.
   sugestao: SugestaoIA | null
+  sugestoes: SugestaoIA[]
   aviso: string
 }
 
 export interface LaudoNovo {
-  tipo_falha_id: number
+  tipo_falha_id: number // principal
+  tipos_adicionais_ids?: number[]
   garantia_procedente: boolean
   desfecho: Desfecho
   detalhes_desfecho?: string | null
@@ -360,7 +419,8 @@ export interface Laudo {
   numero_laudo: string
   data_emissao: string
   analista: { id: number; nome: string }
-  tipo_falha: { id: number; nome: string }
+  tipo_falha: { id: number; nome: string } // principal
+  tipos_falha: { id: number; nome: string }[] // todos: principal primeiro
   garantia_procedente: boolean
   desfecho: Desfecho
   detalhes_desfecho: string | null
@@ -446,6 +506,9 @@ export interface Dashboard {
     ia_discordou: number
     taxa_concordancia: number | null
   }
+  total_motobombas: number
+  // As 5 com mais ocorrências, só entre as que têm 2 ou mais.
+  motobombas_reincidentes: Omit<MotobombaResumo, "ultima_ocorrencia_em">[]
 }
 
 export async function getDashboard(): Promise<Dashboard> {

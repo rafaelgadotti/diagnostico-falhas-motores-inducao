@@ -17,13 +17,15 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   ApiError,
-  buscarHistoricoMotor,
+  buscarHistoricoMotobomba,
   buscarMotor,
   criarMotor,
   criarOcorrencia,
   enviarEvidencia,
   type Motor,
-  type MotorHistorico,
+  type MotobombaHistorico,
+  type VerificacaoMotobomba,
+  verificarMotobomba,
   type TipoEvidencia,
 } from "@/lib/api"
 import {
@@ -46,6 +48,8 @@ import { cn } from "@/lib/utils"
 
 const rotuloClasse =
   "text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
+// Título de seção: maior e sem caixa alta, para não se confundir com os rótulos dos campos.
+const tituloSecao = "text-sm font-semibold text-foreground"
 
 // Mesmo padrão claro/escuro dos badges de status.
 const avisoClasses = {
@@ -73,8 +77,10 @@ type Verificacao =
   | { estado: "nenhuma" }
   | { estado: "verificando" }
   | { estado: "erro"; mensagem: string }
-  // historico null = a consulta falhou (a tela segue sem ele)
-  | { estado: "achou"; motor: Motor; historico: MotorHistorico | null }
+  // Motobomba = código; a OP é a unidade. historico null = a consulta falhou (a tela segue sem ele).
+  // par: código + OP já existem | codigo: código existe, OP nova | novo: código novo.
+  | { estado: "par"; info: VerificacaoMotobomba; motor: Motor; historico: MotobombaHistorico | null }
+  | { estado: "codigo"; info: VerificacaoMotobomba; historico: MotobombaHistorico | null }
   | { estado: "novo" }
 
 function mensagemDeErro(erro: unknown): string {
@@ -198,13 +204,19 @@ function Miniatura({
   )
 }
 
-function HistoricoMotor({ historico }: { historico: MotorHistorico }) {
-  const emAndamento = historico.ocorrencias.filter((o) => o.status !== "concluida")
+// "1 ocorrência anterior" / "2 ocorrências anteriores"
+function contar(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`
+}
+
+function HistoricoMotor({ historico, op }: { historico: MotobombaHistorico; op: string }) {
+  // Outra OP é outra unidade: o alerta de "em andamento" vale só para a mesma OP.
+  const emAndamento = historico.ocorrencias.filter((o) => o.status !== "concluida" && o.numero_op === op)
   return (
     <div className="flex flex-col gap-2.5">
       <div className="rounded-lg border bg-muted/40 px-3.5 py-2.5">
         <div className={rotuloClasse}>
-          Ocorrências anteriores desta motobomba ({historico.total})
+          Ocorrências anteriores desta motobomba ({historico.total_ocorrencias}, todas as OPs)
         </div>
         {historico.ocorrencias.length === 0 ? (
           <div className="mt-1.5 text-xs text-muted-foreground">Nenhuma ocorrência anterior.</div>
@@ -213,6 +225,7 @@ function HistoricoMotor({ historico }: { historico: MotorHistorico }) {
             {historico.ocorrencias.slice(0, 5).map((o) => (
               <li key={o.id} className="flex flex-wrap items-baseline gap-x-2 text-xs">
                 <span className="font-mono text-[11px]">{codigoComRat(o)}</span>
+                <span className="font-mono text-[11px] text-muted-foreground">OP {o.numero_op ?? "—"}</span>
                 <span className="font-medium">{o.cliente_nome}</span>
                 <span className="text-muted-foreground">
                   {formatarData(o.data_abertura)} · {statusConfig[o.status].label}
@@ -224,7 +237,7 @@ function HistoricoMotor({ historico }: { historico: MotorHistorico }) {
       </div>
       {emAndamento.length > 0 && (
         <Aviso tipo="aviso">
-          Já existe ocorrência em andamento para esta motobomba (
+          Já existe ocorrência em andamento para esta motobomba com esta OP (
           {emAndamento
             .slice(0, 3)
             .map((o) => codigoOcorrencia(o.id))
@@ -315,7 +328,7 @@ export function NovaOcorrenciaPage() {
       ? "Descreva o problema com pelo menos 10 caracteres."
       : null
   const motorPronto =
-    verificacao.estado === "achou" || verificacao.estado === "novo"
+    verificacao.estado === "par" || verificacao.estado === "codigo" || verificacao.estado === "novo"
 
   // Com a ocorrência já criada, o que falta é só reenviar arquivos.
   const pendencias: string[] = []
@@ -360,14 +373,18 @@ export function NovaOcorrenciaPage() {
     }
     setVerificacao({ estado: "verificando" })
     try {
-      const motor = await buscarMotor(codigoNorm.valor, opNorm.valor)
-      if (!motor) {
+      const info = await verificarMotobomba(codigoNorm.valor, opNorm.valor)
+      if (!info.codigo_existe) {
         setVerificacao({ estado: "novo" })
         return
       }
-      // O histórico é complementar: se falhar, segue só com "Motobomba já cadastrada".
-      const historico = await buscarHistoricoMotor(motor.id).catch(() => null)
-      setVerificacao({ estado: "achou", motor, historico })
+      // O histórico (todas as OPs do código) é complementar: se falhar, segue só com o aviso.
+      const historico = await buscarHistoricoMotobomba(info.codigo_produto_famac).catch(() => null)
+      if (info.par_existe && info.motor) {
+        setVerificacao({ estado: "par", info, motor: info.motor, historico })
+      } else {
+        setVerificacao({ estado: "codigo", info, historico })
+      }
     } catch (e) {
       setVerificacao({ estado: "erro", mensagem: mensagemDeErro(e) })
     }
@@ -435,7 +452,7 @@ export function NovaOcorrenciaPage() {
       if (id === null) {
         // 1. motor
         let motor: Motor | null =
-          motorCriado ?? (verificacao.estado === "achou" ? verificacao.motor : null)
+          motorCriado ?? (verificacao.estado === "par" ? verificacao.motor : null)
         if (!motor) {
           setEtapa("Cadastrando a motobomba…")
           try {
@@ -486,7 +503,8 @@ export function NovaOcorrenciaPage() {
       }
 
       if (falhas === 0) {
-        navigate(`/ocorrencias/${id}`)
+        // Volta ao painel do analista; a nova ocorrência aparece na lista com o aviso.
+        navigate("/", { state: { aviso: `Ocorrência ${codigoOcorrencia(id)} criada.` } })
         return
       }
       setEtapa("")
@@ -501,7 +519,7 @@ export function NovaOcorrenciaPage() {
   const falhados = todos.filter((a) => a.status === "falhou")
   const enviados = todos.filter((a) => a.status === "enviada").length
   const totalEtapas = 2 + todos.length
-  const feitas = (motorCriado || verificacao.estado === "achou" || ocorrenciaId ? 1 : 0) +
+  const feitas = (motorCriado || verificacao.estado === "par" || ocorrenciaId ? 1 : 0) +
     (ocorrenciaId ? 1 : 0) +
     enviados
   const parcial = ocorrenciaId !== null && !enviando && falhados.length > 0
@@ -548,7 +566,7 @@ export function NovaOcorrenciaPage() {
 
       {/* a. Motor */}
       <section className="rounded-xl border bg-card px-5 py-4">
-        <h2 className={rotuloClasse}>Motobomba</h2>
+        <h2 className={cn(tituloSecao, "mb-1 border-b pb-2.5")}>Motobomba</h2>
         <div className="mt-4 flex flex-col gap-5 sm:flex-row">
           <div className="w-full sm:w-52">
             <span className={rotuloClasse}>Etiqueta da motobomba</span>
@@ -620,7 +638,7 @@ export function NovaOcorrenciaPage() {
               <Campo
                 rotulo="Nº da OP"
                 htmlFor="numero-op"
-                dica="6 números, ex.: 142295"
+                dica="6 números, ex.: 123456"
                 erro={opErroVisivel}
               >
                 <Input
@@ -631,7 +649,7 @@ export function NovaOcorrenciaPage() {
                   disabled={travado}
                   inputMode="numeric"
                   autoComplete="off"
-                  placeholder="142295"
+                  placeholder="123456"
                   aria-invalid={opErroVisivel ? true : undefined}
                   aria-describedby={opErroVisivel ? "numero-op-erro" : undefined}
                   className="h-8.5 font-mono text-[13px]"
@@ -655,27 +673,30 @@ export function NovaOcorrenciaPage() {
               </Button>
             </div>
 
-            {verificacao.estado === "achou" && (
+            {verificacao.estado === "par" && (
               <Aviso tipo="sucesso">
-                <div className="font-semibold">Motobomba já cadastrada</div>
+                <div className="font-semibold">Motobomba já cadastrada com esta OP.</div>
                 <div className="mt-0.5">
-                  Motobomba{" "}
-                  <span className="font-mono">
-                    {verificacao.motor.codigo_produto_famac}
-                  </span>{" "}
-                  · OP <span className="font-mono">{verificacao.motor.numero_op}</span>.
-                </div>
-                <div className="mt-0.5">
-                  Esta será uma nova ocorrência para ele, com cliente, relato e fotos próprios.
+                  {contar(verificacao.info.ocorrencias_do_par, "ocorrência anterior", "ocorrências anteriores")}.
                 </div>
               </Aviso>
             )}
-            {verificacao.estado === "achou" && verificacao.historico && (
-              <HistoricoMotor historico={verificacao.historico} />
+            {verificacao.estado === "codigo" && (
+              <Aviso tipo="info">
+                <div className="font-semibold">
+                  Motobomba já cadastrada (código{" "}
+                  <span className="font-mono">{verificacao.info.codigo_produto_famac}</span>,{" "}
+                  {contar(verificacao.info.ocorrencias_do_codigo, "ocorrência", "ocorrências")} em outras OPs).
+                </div>
+                <div className="mt-0.5">Esta OP será registrada ao enviar.</div>
+              </Aviso>
+            )}
+            {(verificacao.estado === "par" || verificacao.estado === "codigo") && verificacao.historico && (
+              <HistoricoMotor historico={verificacao.historico} op={verificacao.info.numero_op} />
             )}
             {verificacao.estado === "novo" && (
               <Aviso tipo="info">
-                <div className="font-semibold">Motobomba nova</div>
+                <div className="font-semibold">Motobomba nova.</div>
                 <div className="mt-0.5">Será cadastrada ao enviar.</div>
               </Aviso>
             )}
@@ -688,7 +709,7 @@ export function NovaOcorrenciaPage() {
 
       {/* b. Ocorrência */}
       <section className="rounded-xl border bg-card px-5 py-4">
-        <h2 className={rotuloClasse}>Ocorrência</h2>
+        <h2 className={cn(tituloSecao, "mb-1 border-b pb-2.5")}>Ocorrência</h2>
         <div className="mt-4 flex flex-col gap-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_20rem]">
             <Campo rotulo="Cliente" htmlFor="cliente">
@@ -745,7 +766,7 @@ export function NovaOcorrenciaPage() {
       {/* c. Fotos da avaria */}
       <section className="rounded-xl border bg-card px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className={rotuloClasse}>
+          <h2 className={tituloSecao}>
             Fotos da avaria{fotos.length > 0 && ` (${fotos.length})`}
           </h2>
           <input

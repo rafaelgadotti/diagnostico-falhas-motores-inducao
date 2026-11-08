@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import {
   ArrowLeft,
+  Check,
   FileCheck,
   ImageOff,
   LoaderCircle,
+  Sparkles,
   Trash2,
   TriangleAlert,
 } from "lucide-react"
@@ -28,9 +30,7 @@ import {
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -98,6 +98,13 @@ type Carga =
   | { estado: "erro" }
   | ({ estado: "pronto" } & DadosTela)
 
+// Ids dos tipos sugeridos pela IA (todos, do mais para o menos confiante).
+function idsSugeridos(p: PreDiagnostico | null): string[] {
+  if (!p) return []
+  const lista = p.sugestoes?.length ? p.sugestoes : p.sugestao ? [p.sugestao] : []
+  return lista.map((s) => String(s.tipo_falha_id))
+}
+
 type OrigemTipo = "ia" | "analista" | null
 
 // Ocorrência, tipos de falha, pré-diagnóstico e laudo, em paralelo. O pré-diagnóstico é
@@ -123,7 +130,14 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   const [tentativa, setTentativa] = useState(0)
   const [fotoAberta, setFotoAberta] = useState<Evidencia | null>(null)
 
-  const [tipoFalhaId, setTipoFalhaId] = useState<string | null>(null)
+  // Tipos de falha marcados, em ordem: o primeiro é o principal.
+  const [tiposIds, setTiposIds] = useState<string[]>([])
+  // Sempre a seleção atual: a resposta da IA chega depois e não pode ler um valor antigo.
+  const tiposIdsRef = useRef<string[]>([])
+  function definirTipos(ids: string[]) {
+    tiposIdsRef.current = ids
+    setTiposIds(ids)
+  }
   const [tipoOrigem, setTipoOrigem] = useState<OrigemTipo>(null)
   const origemRef = useRef<OrigemTipo>(null)
   const [parecer, setParecer] = useState<Parecer | null>(null)
@@ -143,18 +157,48 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   const escreve = podeEscrever(perfil)
   const ehAdmin = perfil === "admin"
 
-  // Pré-seleciona o tipo sugerido, mas nunca sobrescreve uma escolha do analista.
+  // Pré-seleciona o(s) tipo(s) sugerido(s), mas nunca sobrescreve uma escolha do analista.
+  // Exceção: se o analista desmarcou tudo, não há escolha a preservar e a sugestão volta a valer.
   function aplicarSugestao(p: PreDiagnostico | null) {
-    const s = p?.sugestao
-    if (!s || origemRef.current === "analista") return
+    const ids = idsSugeridos(p)
+    if (ids.length === 0) return
+    if (origemRef.current === "analista" && tiposIdsRef.current.length > 0) return
     origemRef.current = "ia"
     setTipoOrigem("ia")
-    setTipoFalhaId(String(s.tipo_falha_id))
+    definirTipos(ids)
+  }
+
+  // Botão "Usar sugestão da IA": troca a escolha do analista pela sugestão.
+  function usarSugestao() {
+    const ids = idsSugeridos(carga.estado === "pronto" ? carga.preDiag : null)
+    if (ids.length === 0) return
+    origemRef.current = "ia"
+    setTipoOrigem("ia")
+    definirTipos(ids)
+  }
+
+  // Preencher o diagnóstico é começar a trabalhar: "Aberta" passa a "Em análise" (uma vez só).
+  const assumindoRef = useRef(false)
+  function assumirSeAberta() {
+    if (!escreve || assumindoRef.current) return
+    if (carga.estado !== "pronto" || carga.ocorrencia.status !== "aberta") return
+    assumindoRef.current = true
+    assumirAnalise(id)
+      .then((nova) =>
+        setCarga((atual) =>
+          atual.estado === "pronto" ? { ...atual, ocorrencia: { ...atual.ocorrencia, ...nova } } : atual
+        )
+      )
+      .catch(() => {
+        // Sem sucesso, tenta de novo na próxima interação; os botões continuam disponíveis.
+        assumindoRef.current = false
+      })
   }
 
   // Improcedente pré-preenche a conclusão com o texto-base (só se o campo estiver vazio);
   // voltar para procedente limpa o texto-base se ele não foi editado.
   function escolherParecer(opcao: Parecer) {
+    assumirSeAberta()
     setParecer(opcao)
     if (opcao === "improcedente" && observacoes.trim() === "") {
       setObservacoes(TEXTO_BASE_IMPROCEDENTE)
@@ -163,10 +207,13 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     }
   }
 
-  function escolherTipo(valor: string | null) {
+  // Marca/desmarca um tipo. Ao marcar, ele entra no fim (o primeiro marcado é o principal).
+  function alternarTipo(tipoId: string) {
+    assumirSeAberta()
     origemRef.current = "analista"
     setTipoOrigem("analista")
-    setTipoFalhaId(valor)
+    const atual = tiposIdsRef.current
+    definirTipos(atual.includes(tipoId) ? atual.filter((t) => t !== tipoId) : [...atual, tipoId])
   }
 
   useEffect(() => {
@@ -183,6 +230,9 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     return () => {
       cancelado = true
     }
+    // Carrega só quando muda a ocorrência ou numa nova tentativa. aplicarSugestao lê o estado
+    // atual por refs, então não precisa (nem deve) disparar a carga de novo a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, tentativa])
 
   function tentarNovamente() {
@@ -212,7 +262,7 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     return grupos
   }, [tiposFalha])
 
-  const tipoFalhaItems = useMemo(
+  const nomeDoTipo = useMemo(
     () => Object.fromEntries(tiposFalha.map((t) => [String(t.id), t.nome])),
     [tiposFalha]
   )
@@ -238,12 +288,13 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   }
 
   async function confirmarEmissao() {
-    if (enviando || tipoFalhaId === null || parecer === null || desfecho === null) return
+    if (enviando || tiposIds.length === 0 || parecer === null || desfecho === null) return
     setEnviando(true)
     setErroAcao(null)
     try {
       await emitirLaudo(id, {
-        tipo_falha_id: Number(tipoFalhaId),
+        tipo_falha_id: Number(tiposIds[0]),
+        tipos_adicionais_ids: tiposIds.slice(1).map(Number),
         garantia_procedente: parecer === "procedente",
         desfecho,
         detalhes_desfecho: observacoes.trim() || null,
@@ -282,13 +333,15 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   const status = pronto?.ocorrencia.status
   const laudo = pronto?.laudo ?? null
   const concluida = status === "concluida"
-  const sugestao = pronto?.preDiag?.sugestao ?? null
+  const sugeridos = idsSugeridos(pronto?.preDiag ?? null)
+  const igualASugestao =
+    sugeridos.length === tiposIds.length && sugeridos.every((t) => tiposIds.includes(t))
 
   const desfechoOk = desfecho !== null
-  const podeEmitir = tipoFalhaId !== null && parecer !== null && desfechoOk
+  const podeEmitir = tiposIds.length > 0 && parecer !== null && desfechoOk
   const rotuloFinal = parecer === "procedente" ? "Registrar decisão" : "Emitir laudo"
   const faltas = [
-    tipoFalhaId === null && "o tipo de falha",
+    tiposIds.length === 0 && "o tipo de falha",
     parecer === null && "o parecer",
     !desfechoOk && "o desfecho",
   ].filter(Boolean)
@@ -352,7 +405,19 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
               resultado={pronto.preDiag}
               podeAnalisar={escreve && laudo === null && !concluida}
               onResultado={(r) => {
-                setCarga((atual) => (atual.estado === "pronto" ? { ...atual, preDiag: r } : atual))
+                // O servidor já passou "Aberta" para "Em análise" ao rodar a IA.
+                setCarga((atual) =>
+                  atual.estado === "pronto"
+                    ? {
+                        ...atual,
+                        preDiag: r,
+                        ocorrencia:
+                          atual.ocorrencia.status === "aberta"
+                            ? { ...atual.ocorrencia, status: "em_analise" }
+                            : atual.ocorrencia,
+                      }
+                    : atual
+                )
                 aplicarSugestao(r)
               }}
             />
@@ -365,43 +430,64 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
               <h2 className={rotuloClasse}>Diagnóstico e parecer</h2>
 
               <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Campo rotulo="Tipo de falha" htmlFor="tipo-falha">
-                  <Select
-                    value={tipoFalhaId}
-                    items={tipoFalhaItems}
-                    onValueChange={(valor) => escolherTipo((valor as string | null) ?? null)}
-                  >
-                    <SelectTrigger id="tipo-falha" className="h-8.5 w-full bg-card text-[13px]">
-                      <SelectValue placeholder="Selecione o tipo de falha" />
-                    </SelectTrigger>
-                    <SelectContent alignItemWithTrigger={false} align="start">
-                      {tiposFalha.length === 0 && (
-                        <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                          Nenhum tipo de falha cadastrado.
-                        </div>
-                      )}
-                      {(Object.keys(categoriaLabels) as CategoriaFalha[])
-                        .filter((c) => tiposPorCategoria[c].length > 0)
-                        .map((c) => (
-                          <SelectGroup key={c}>
-                            <SelectLabel>{categoriaLabels[c]}</SelectLabel>
-                            {tiposPorCategoria[c].map((t) => (
-                              <SelectItem key={t.id} value={String(t.id)}>
+                <Campo rotulo="Tipo de falha">
+                  <div role="group" aria-label="Tipo de falha" className="flex flex-col gap-2">
+                    {tiposFalha.length === 0 && (
+                      <span className="text-xs text-muted-foreground">Nenhum tipo de falha cadastrado.</span>
+                    )}
+                    {(Object.keys(categoriaLabels) as CategoriaFalha[])
+                      .filter((c) => tiposPorCategoria[c].length > 0)
+                      .map((c) => (
+                        <div key={c} className="flex flex-wrap items-center gap-1.5">
+                          <span className="w-16 shrink-0 text-[10.5px] text-muted-foreground">
+                            {categoriaLabels[c]}
+                          </span>
+                          {tiposPorCategoria[c].map((t) => {
+                            const marcado = tiposIds.includes(String(t.id))
+                            return (
+                              <Button
+                                key={t.id}
+                                type="button"
+                                variant={marcado ? "default" : "outline"}
+                                aria-pressed={marcado}
+                                className="h-7.5 gap-1 px-2.5 text-[12.5px]"
+                                onClick={() => alternarTipo(String(t.id))}
+                              >
+                                {marcado && <Check className="size-3.5" />}
                                 {t.nome}
-                              </SelectItem>
-                            ))}
-                          </SelectGroup>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                  {tipoFalhaId !== null && sugestao && tipoOrigem !== null && (
-                    <span className="w-fit rounded-md border bg-muted/40 px-2 py-0.5 text-[10.5px] text-muted-foreground">
-                      {tipoOrigem === "ia"
-                        ? "Sugerido pela IA"
-                        : String(sugestao.tipo_falha_id) === tipoFalhaId
-                          ? "Igual à sugestão da IA"
-                          : "Diferente da sugestão da IA"}
-                    </span>
+                              </Button>
+                            )
+                          })}
+                        </div>
+                      ))}
+                  </div>
+                  <span className="text-[10.5px] text-muted-foreground">
+                    {tiposIds.length > 1
+                      ? `Principal: ${nomeDoTipo[tiposIds[0]] ?? "—"} (o primeiro marcado).`
+                      : "Marque um ou mais; o primeiro marcado é o principal."}
+                  </span>
+                  {tiposIds.length > 0 && sugeridos.length > 0 && tipoOrigem !== null && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="w-fit rounded-md border bg-muted/40 px-2 py-0.5 text-[10.5px] text-muted-foreground">
+                        {tipoOrigem === "ia"
+                          ? "Sugerido pela IA"
+                          : igualASugestao
+                            ? "Igual à sugestão da IA"
+                            : "Diferente da sugestão da IA"}
+                      </span>
+                      {tipoOrigem === "analista" && !igualASugestao && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 gap-1 px-2 text-[10.5px]"
+                          onClick={usarSugestao}
+                        >
+                          <Sparkles className="size-3" />
+                          Usar sugestão da IA ({sugeridos.map((t) => nomeDoTipo[t] ?? t).join(" + ")})
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </Campo>
 
@@ -425,7 +511,10 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
                   <Select
                     value={desfecho}
                     items={desfechoItems}
-                    onValueChange={(valor) => setDesfecho((valor as Desfecho | null) ?? null)}
+                    onValueChange={(valor) => {
+                      assumirSeAberta()
+                      setDesfecho((valor as Desfecho | null) ?? null)
+                    }}
                   >
                     <SelectTrigger id="desfecho" className="h-8.5 w-full bg-card text-[13px]">
                       <SelectValue placeholder="Selecione o desfecho" />
@@ -448,7 +537,10 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
                   <Textarea
                     id="observacoes"
                     value={observacoes}
-                    onChange={(e) => setObservacoes(e.target.value)}
+                    onChange={(e) => {
+                      assumirSeAberta()
+                      setObservacoes(e.target.value)
+                    }}
                     placeholder="Detalhes adicionais sobre o diagnóstico..."
                     maxLength={2000}
                     className="min-h-24 text-[13px] md:text-[13px]"
@@ -628,7 +720,10 @@ function LaudoCard({ laudo }: { laudo: Laudo }) {
   const dados: [string, string][] = [
     ["Data", formatarData(laudo.data_emissao)],
     ["Analista", laudo.analista.nome],
-    ["Tipo de falha", laudo.tipo_falha.nome],
+    [
+      laudo.tipos_falha.length > 1 ? "Tipos de falha" : "Tipo de falha",
+      laudo.tipos_falha.map((t) => t.nome).join(" + "),
+    ],
     ["Garantia", laudo.garantia_procedente ? "Procedente" : "Improcedente"],
     ["Desfecho", desfechoItems[laudo.desfecho]],
   ]

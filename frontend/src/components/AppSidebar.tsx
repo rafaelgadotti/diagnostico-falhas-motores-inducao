@@ -3,6 +3,7 @@ import {
   History,
   LayoutGrid,
   LogOut,
+  Package,
   Settings,
   Users,
   type LucideIcon,
@@ -26,6 +27,7 @@ interface NavItem {
 
 const mainItems: NavItem[] = [
   { label: "Ocorrências", icon: LayoutGrid, to: "/", ativoEm: ["/ocorrencias"] },
+  { label: "Motobombas", icon: Package, to: "/motobombas" },
   { label: "Relatórios", icon: ChartColumn, to: "/relatorios" },
   { label: "Histórico", icon: History, to: "/historico" },
 ]
