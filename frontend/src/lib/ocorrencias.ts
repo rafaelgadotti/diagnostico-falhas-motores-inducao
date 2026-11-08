@@ -57,7 +57,7 @@ export function codigoOcorrencia(id: number): string {
   return `OC-${String(id).padStart(4, "0")}`
 }
 
-// "OC-0004 · RAT 4150" quando a ocorrência tem número de RAT; senão só o código.
+// "OC-0004 · RAT 12345" quando a ocorrência tem número de RAT; senão só o código.
 export function codigoComRat(o: { id: number; numero_rat: string | null }): string {
   const codigo = codigoOcorrencia(o.id)
   return o.numero_rat ? `${codigo} · RAT ${o.numero_rat}` : codigo
@@ -65,7 +65,7 @@ export function codigoComRat(o: { id: number; numero_rat: string | null }): stri
 
 // Motores novos são identificados por código da bomba + OP; os antigos podem
 // ter só modelo/série. Todos esses campos podem ser null.
-// Principal: código da bomba (ou modelo, nos antigos). Secundário: "OP 142295"
+// Principal: código da bomba (ou modelo, nos antigos). Secundário: "OP 123456"
 // ou, sem OP, a série. Nunca repete o texto principal.
 export function tituloMotor(m: Motor): string {
   return m.codigo_produto_famac || m.modelo || m.numero_serie || "Motobomba sem identificação"

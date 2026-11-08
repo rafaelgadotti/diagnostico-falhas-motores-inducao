@@ -9,8 +9,8 @@ Não identificada) para poder mostrar ao analista a categoria mais especifica
 possivel. O escopo tambem e mais amplo que o do classificador: inclui os
 RATs "Não identificada" (sem rótulo confiavel pra treinar, mas ainda uteis
 como referencia de similaridade), e usa todo RAT com fora_de_escopo_bomba
-== "não" (exclui RAT 23917/24729 -- fora do escopo motor -- e o RAT 24809,
-que segue em revisao manual).
+== "não" (exclui os RATs fora do escopo motor e um caso de fronteira que
+segue em revisao manual).
 
 Reaproveita os vetores ja calculados em features_visao.parquet (passo 2)
 para as fotos que ja estao la, e extrai features so para as fotos que

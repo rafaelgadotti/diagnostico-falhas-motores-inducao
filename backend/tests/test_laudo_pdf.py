@@ -31,7 +31,7 @@ def _imagens_no_pdf(conteudo: bytes) -> int:
 @pytest.mark.parametrize("n_fotos", [0, 1, 3, 6])
 def test_pdf_com_fotos(client, db, uploads, nova_ocorrencia, h_analista, tipos, n_fotos):
     o = nova_ocorrencia(S.em_analise)
-    o.numero_rat = "4150"
+    o.numero_rat = "12345"
     for i in range(n_fotos):
         _foto(db, uploads, o, f"f{i}.jpg", tamanho=(1200, 900) if i % 2 else (700, 1000))
     _foto(db, uploads, o, "etiqueta.png", tipo=models.TipoEvidencia.etiqueta_motor)

@@ -5,7 +5,10 @@ Le dados/casos_demo_candidatos.csv e grava, em dados/casos_demo/:
   - revisao_etiquetas_N.png: montagens para o analista conferir codigo/OP
 Consulta o banco SO PARA LEITURA (SELECT em motores) para achar colisoes.
 
-Uso (de dentro de backend/): python ml/preparar_revisao_demo.py [--casos 15900,10842,...]
+Os RATs dos casos vêm de dados/casos_demo_rats.txt (fora do git; um por linha, linhas
+iniciadas por # são ignoradas) ou de --casos na linha de comando.
+
+Uso (de dentro de backend/): python ml/preparar_revisao_demo.py [--casos 11111,22222,...]
 """
 
 import argparse
@@ -23,8 +26,17 @@ sys.path.insert(0, str(RAIZ / "backend"))
 CANDIDATOS = RAIZ / "dados" / "casos_demo_candidatos.csv"
 SAIDA_DIR = RAIZ / "dados" / "casos_demo"
 
-ESCOLHIDAS = ["15900", "10842", "18196", "4894", "10024", "6715", "24386", "24329", "24463", "24281"]
-ALTERNATIVAS = ["6812", "6587", "24236", "24576"]  # so entram se o usuario pedir (--casos)
+# Lista local dos RATs escolhidos (dados de caso real: fica em dados/, fora do git).
+CASOS_RATS = RAIZ / "dados" / "casos_demo_rats.txt"
+
+
+def ler_casos_locais() -> list[str]:
+    """RATs de dados/casos_demo_rats.txt: um por linha; linhas vazias e com # são ignoradas."""
+    if not CASOS_RATS.is_file():
+        return []
+    linhas = CASOS_RATS.read_text(encoding="utf-8").splitlines()
+    return [x.strip() for x in linhas if x.strip() and not x.strip().startswith("#")]
+
 
 REMOVIDO = "[removido]"
 ETIQUETA_OCR = "OCR validado"
@@ -179,9 +191,17 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--casos", default=",".join(ESCOLHIDAS), help="RATs na ordem dos casos")
+    ap.add_argument(
+        "--casos",
+        help="RATs na ordem dos casos, separados por vírgula (ex.: 11111,22222). "
+        f"Sem esta opção, usa {CASOS_RATS.relative_to(RAIZ).as_posix()}.",
+    )
     args = ap.parse_args()
-    rats = [r.strip() for r in args.casos.split(",") if r.strip()]
+    rats = [r.strip() for r in args.casos.split(",") if r.strip()] if args.casos else ler_casos_locais()
+    if not rats:
+        sys.exit(
+            f"Nenhum RAT informado: use --casos 11111,22222 ou crie {CASOS_RATS} (um RAT por linha)."
+        )
 
     with open(CANDIDATOS, encoding="utf-8", newline="") as f:
         fonte_csv = {r["rat"]: r for r in csv.DictReader(f)}

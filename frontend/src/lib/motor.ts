@@ -5,8 +5,8 @@ export type Normalizado = { ok: true; valor: string } | { ok: false; erro: strin
 
 export const MSG_CODIGO_BOMBA = "O código da motobomba tem 8 dígitos, ex.: 4121.1006."
 export const MSG_NUMERO_RAT = "O número da RAT aceita só números (3 a 7 dígitos)."
-export const MSG_NUMERO_OP = "A OP deve ter só números, ex.: 142295."
-export const MSG_NUMERO_OP_TAMANHO = "A OP tem 6 dígitos, ex.: 142295."
+export const MSG_NUMERO_OP = "A OP deve ter só números, ex.: 123456."
+export const MSG_NUMERO_OP_TAMANHO = "A OP tem 6 dígitos, ex.: 123456."
 
 export function normalizarCodigoBomba(texto: string): Normalizado {
   const achado = /^(\d{4})\.?(\d{4})$/.exec(texto.trim())

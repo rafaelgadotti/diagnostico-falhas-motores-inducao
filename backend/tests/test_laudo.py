@@ -281,7 +281,7 @@ def test_exclusao_pelo_admin(client, db, motor, nova_ocorrencia, h_admin, admin,
     db.add(models.PreDiagnostico(ocorrencia_id=oid, tipo_falha_id=tipos["Rolamento"].id, confianca=0.5, modelo_versao="foto-clip-v2b"))
     antigo = models.LogAuditoria(ocorrencia_id=oid, usuario_id=tecnico.id, acao="ocorrencia_criada", detalhes="{}")
     db.add(antigo)
-    o.numero_rat = "4150"
+    o.numero_rat = "12345"
     db.flush()
     antigo_id, motor_id = antigo.id, motor.id
 
@@ -309,7 +309,7 @@ def test_exclusao_pelo_admin(client, db, motor, nova_ocorrencia, h_admin, admin,
     detalhes = json.loads(texto)
     assert detalhes == {
         "codigo": f"OC-{oid:04d}",
-        "numero_rat": "4150",
+        "numero_rat": "12345",
         "codigo_motobomba": "9000.0001",
         "numero_op": motor.numero_op,
         "status": "aberta",
