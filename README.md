@@ -19,7 +19,7 @@ Projeto de TCC / PAC extensionista, feito com uma empresa parceira.
 
 ## Backend (API)
 
-Todos os comandos abaixo são executados dentro de `backend/`.
+Todos os comandos abaixo são executados dentro de `backend/` (o `alembic` e o `pytest` precisam disso para achar o `alembic.ini` e o `pytest.ini`). O arquivo `backend/.env` é sempre lido do lugar certo, de qualquer pasta que você rode o código.
 
 ### 1. Ambiente virtual e dependências
 
@@ -45,12 +45,15 @@ O `requirements-ml.txt` só é necessário para rodar os scripts de treino e exp
 
 ### 2. Arquivo `.env`
 
-Crie `backend/.env` (ele está no `.gitignore` e **nunca** deve ir para o repositório). As duas primeiras variáveis são obrigatórias; as demais têm valor padrão em `config.py`.
+Crie `backend/.env` a partir do modelo `backend/.env.example` (o `.env` está no `.gitignore` e **nunca** deve ir para o repositório). As duas primeiras variáveis são obrigatórias para rodar a API; `DATABASE_URL_TESTE` é obrigatória só para rodar os testes (veja a seção [Testes](#testes)); as demais têm valor padrão em `config.py`.
 
 ```ini
 # Obrigatórias
 DATABASE_URL=postgresql+psycopg://<usuario>:<senha>@localhost:5432/<nome_do_banco>
 SECRET_KEY=<texto longo e aleatório, usado para assinar os tokens de login>
+
+# Só para os testes: banco separado, com o nome terminando em _teste
+DATABASE_URL_TESTE=postgresql+psycopg://<usuario>:<senha>@localhost:5432/diagnostico_motores_teste
 
 # Opcionais (padrão entre parênteses)
 # ALGORITHM=HS256
@@ -98,6 +101,8 @@ Pede nome, e-mail e senha pelo terminal (a senha é digitada sem aparecer na tel
 uvicorn main:app
 ```
 
+Para subir a API a partir da raiz do projeto, use `uvicorn --app-dir backend main:app`. O botão "Run Python File" do VS Code **não** inicia o servidor: o `main.py` só define a aplicação, então ele apenas carrega o arquivo e termina.
+
 A API fica em `http://127.0.0.1:8000` e a documentação interativa em `http://127.0.0.1:8000/docs`. Durante o desenvolvimento dá para usar `uvicorn main:app --reload`; para demonstração, prefira sem `--reload`, porque cada recarga descarta a IA da memória.
 
 ---
@@ -138,13 +143,15 @@ A primeira análise depois de ligar o servidor carrega os modelos (dezenas de se
 
 ## Testes
 
-Dentro de `backend/`, com o ambiente virtual ativado:
+Os testes **nunca usam o banco de desenvolvimento**: rodam num banco separado, `diagnostico_motores_teste`, indicado pela variável `DATABASE_URL_TESTE` do `backend/.env` (modelo em `backend/.env.example`). O pytest se recusa a rodar se ela não existir, se apontar para o mesmo banco de `DATABASE_URL` ou se o nome do banco não terminar em `_teste`.
+
+Crie o banco vazio uma única vez (o comando pede a senha do PostgreSQL); as tabelas são criadas sozinhas pelas migrações (`alembic upgrade head`) quando o pytest começa:
 
 ```bash
-python -m pytest
+psql -U postgres -h localhost -c "CREATE DATABASE diagnostico_motores_teste;"
 ```
 
-Os testes usam o banco definido em `DATABASE_URL` (com as migrações aplicadas), mas cada teste roda dentro de uma transação que é **desfeita** no final: nada fica gravado. Os arquivos enviados vão para uma pasta temporária e os modelos de IA não são carregados (a inferência é simulada). Mesmo assim, use um banco de desenvolvimento, nunca um banco com dados reais.
+Depois, dentro de `backend/`, com o ambiente virtual ativado: `python -m pytest`. Cada teste ainda roda numa transação que é desfeita no final, os arquivos enviados vão para uma pasta temporária e os modelos de IA não são carregados (a inferência é simulada).
 
 ---
 
