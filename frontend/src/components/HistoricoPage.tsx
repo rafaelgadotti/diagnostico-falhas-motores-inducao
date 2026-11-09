@@ -19,9 +19,9 @@ import {
 } from "@/components/ui/table"
 import { getLaudos, type LaudoHistorico } from "@/lib/api"
 import { codigoOcorrencia, desfechoLabels, formatarData, garantiaClasse } from "@/lib/ocorrencias"
+import { ESPERA_BUSCA_MS } from "@/lib/constantes"
 import { cn } from "@/lib/utils"
 
-const ESPERA_BUSCA_MS = 300
 
 
 type Carga =

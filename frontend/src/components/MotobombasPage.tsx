@@ -17,9 +17,9 @@ import {
 import { getMotobombas, type MotobombaResumo } from "@/lib/api"
 import { formatarData } from "@/lib/ocorrencias"
 import { usePaginacao } from "@/lib/paginacao"
+import { ESPERA_BUSCA_MS } from "@/lib/constantes"
 import { cn } from "@/lib/utils"
 
-const ESPERA_BUSCA_MS = 300
 
 type Carga =
   | { estado: "carregando" }

@@ -195,10 +195,10 @@ export interface MotobombaHistorico extends MotobombaResumo {
   ocorrencias: OcorrenciaDaMotobomba[]
 }
 
-// null = código sem nenhuma motobomba cadastrada (404).
+// null = motobomba não encontrada: código sem cadastro (404) ou código em formato inválido (422).
 export async function buscarHistoricoMotobomba(codigo: string): Promise<MotobombaHistorico | null> {
   const response = await apiFetch(`/motores/codigo/${encodeURIComponent(codigo)}/ocorrencias`)
-  if (response.status === 404) return null
+  if (response.status === 404 || response.status === 422) return null
   if (!response.ok) throw await erroDaResposta(response)
   return response.json()
 }

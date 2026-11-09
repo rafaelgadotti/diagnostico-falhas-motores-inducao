@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { Paginacao } from "@/components/Paginacao"
+import { DIAS_SEM_ATUALIZACAO } from "@/lib/constantes"
 import { usePaginacao } from "@/lib/paginacao"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -49,7 +50,6 @@ import {
 } from "@/lib/ocorrencias"
 import { cn, iniciais } from "@/lib/utils"
 
-const DIAS_SEM_ATUALIZACAO = 5
 const MS_POR_DIA = 24 * 60 * 60 * 1000
 
 type FiltroStatus = StatusOcorrencia | "todos"

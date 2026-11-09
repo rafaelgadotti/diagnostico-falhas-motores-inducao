@@ -182,8 +182,8 @@ function Reincidentes({ itens }: { itens: Dashboard["motobombas_reincidentes"] }
 
 function IaAnalista({ ia }: { ia: Dashboard["ia"] }) {
   const itens: [string, number, string][] = [
-    ["Concordou", ia.ia_concordou, "Analista escolheu o mesmo tipo sugerido"],
-    ["Discordou", ia.ia_discordou, "Analista escolheu outro tipo"],
+    ["Concordou", ia.ia_concordou, "Analista escolheu exatamente o conjunto de tipos de falha sugerido pela IA"],
+    ["Discordou", ia.ia_discordou, "O conjunto de tipos de falha escolhido é diferente do sugerido pela IA"],
     ["Sem sugestão", ia.ia_sem_sugestao, "IA analisou, mas não sugeriu um tipo"],
     ["IA não usada", ia.ia_nao_usada, "Laudo emitido sem análise por IA"],
   ]

@@ -1,3 +1,5 @@
+import { TAMANHO_MAXIMO_BYTES, TAMANHO_MAXIMO_MB } from "@/lib/constantes"
+
 // Mesmas regras de normalizar_codigo_produto / normalizar_numero_op do backend.
 // O backend continua sendo quem decide; aqui é só para avisar antes de enviar.
 
@@ -62,7 +64,6 @@ export function normalizarNumeroOp(texto: string): Normalizado {
 }
 
 const TIPOS_IMAGEM_ACEITOS = ["image/jpeg", "image/png", "image/webp"]
-const TAMANHO_MAXIMO_BYTES = 10 * 1024 * 1024
 
 // Devolve a mensagem de erro, ou null se o arquivo pode ser enviado.
 export function validarImagem(arquivo: File): string | null {
@@ -77,7 +78,7 @@ export function validarImagem(arquivo: File): string | null {
     return `"${arquivo.name}": o arquivo está vazio.`
   }
   if (arquivo.size > TAMANHO_MAXIMO_BYTES) {
-    return `"${arquivo.name}": o arquivo passa de 10 MB.`
+    return `"${arquivo.name}": o arquivo passa de ${TAMANHO_MAXIMO_MB} MB.`
   }
   return null
 }

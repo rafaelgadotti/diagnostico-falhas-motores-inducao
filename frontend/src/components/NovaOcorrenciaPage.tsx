@@ -44,6 +44,7 @@ import {
   formatarData,
   statusConfig,
 } from "@/lib/ocorrencias"
+import { MIN_CARACTERES_RELATO, TAMANHO_MAXIMO_MB } from "@/lib/constantes"
 import { cn } from "@/lib/utils"
 
 const rotuloClasse =
@@ -321,11 +322,11 @@ export function NovaOcorrenciaPage() {
 
   const travado = enviando || ocorrenciaId !== null
   const clienteValido = cliente.trim() !== ""
-  const relatoValido = relato.trim().length >= 10
+  const relatoValido = relato.trim().length >= MIN_CARACTERES_RELATO
   // Só avisa quando há texto curto demais; vazio entra na lista do que falta.
   const relatoErro =
     tocouRelato && relato.trim() !== "" && !relatoValido
-      ? "Descreva o problema com pelo menos 10 caracteres."
+      ? `Descreva o problema com pelo menos ${MIN_CARACTERES_RELATO} caracteres.`
       : null
   const motorPronto =
     verificacao.estado === "par" || verificacao.estado === "codigo" || verificacao.estado === "novo"
@@ -745,7 +746,7 @@ export function NovaOcorrenciaPage() {
           <Campo
             rotulo="Relato"
             htmlFor="relato"
-            dica="O que o cliente relatou ou o que foi observado (mínimo 10 caracteres)."
+            dica={`O que o cliente relatou ou o que foi observado (mínimo ${MIN_CARACTERES_RELATO} caracteres).`}
             erro={relatoErro}
           >
             <Textarea
@@ -794,7 +795,7 @@ export function NovaOcorrenciaPage() {
         </div>
         {fotos.length === 0 ? (
           <p className="mt-3 text-[13px] text-muted-foreground">
-            Anexe ao menos uma foto da avaria enviada pela assistência técnica (JPEG, PNG ou WebP, até 10 MB cada).
+            Anexe ao menos uma foto da avaria enviada pela assistência técnica (JPEG, PNG ou WebP, até {TAMANHO_MAXIMO_MB} MB cada).
           </p>
         ) : (
           <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
