@@ -40,3 +40,4 @@ backend/ml/**/*.joblib
 *.sql
 *.bak
 backups/
+uploads_*/
