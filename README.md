@@ -4,7 +4,12 @@ Sistema web para registrar ocorrências de falha em motobombas, reunir as evidê
 
 > **A IA é apoio, não decisão.** A sugestão pode estar errada e cobre só dois tipos de falha. Quem decide o tipo de falha e o parecer de garantia é sempre o analista; o sistema registra se ele concordou ou não com a sugestão.
 
-Projeto de TCC / PAC extensionista, feito com uma empresa parceira.
+Projeto de TCC / PAC extensionista, feito com uma empresa parceira. Repositório: `diagnostico-falhas-motores-inducao`.
+
+```bash
+git clone https://github.com/rafaelgadotti/diagnostico-falhas-motores-inducao.git
+cd diagnostico-falhas-motores-inducao
+```
 
 ---
 
@@ -13,7 +18,16 @@ Projeto de TCC / PAC extensionista, feito com uma empresa parceira.
 - **Python 3.12**
 - **Node.js** (desenvolvido com a versão 24) e npm
 - **PostgreSQL 17**
-- **GPU NVIDIA com CUDA** (opcional): acelera a análise das fotos. Sem GPU, a IA roda na CPU, mais devagar.
+- **GPU NVIDIA com CUDA** (opcional): acelera a análise das fotos. Sem GPU, a IA roda na CPU, mais devagar (use o `requirements-cpu.txt`).
+
+### Espaço em disco
+
+| O quê | Tamanho aproximado |
+|---|---|
+| `backend/.venv` com `requirements.txt` (PyTorch com CUDA; só o download do torch tem ~2,4 GB) | 5,2 GB |
+| `backend/.venv` com `requirements-cpu.txt` (PyTorch só para CPU) | 2,0 GB |
+| `frontend/node_modules` | 260 MB |
+| Cache do CLIP (só se for usar a IA) | 580 MB |
 
 ---
 
@@ -32,14 +46,20 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-O `requirements.txt` fixa o PyTorch na variante para CUDA 12.1 (`torch==2.5.1+cu121`), que não está no índice padrão do PyPI. Com GPU NVIDIA:
+Escolha **um** dos dois arquivos de dependências:
 
 ```bash
+# Com GPU NVIDIA (PyTorch para CUDA 12.1, que não está no índice padrão do PyPI):
 pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu121
-pip install -r requirements-dev.txt   # pytest e httpx, para os testes
+
+# Sem GPU NVIDIA (PyTorch só para CPU, direto do PyPI):
+pip install -r requirements-cpu.txt
+
+# Nos dois casos, para os testes (pytest e httpx):
+pip install -r requirements-dev.txt
 ```
 
-Sem GPU, troque as linhas `torch==2.5.1+cu121` e `torchvision==0.20.1+cu121` por `torch==2.5.1` e `torchvision==0.20.1` antes de instalar.
+Os dois arquivos são iguais, exceto pelas linhas do `torch` e do `torchvision` (um teste confere). Sem o `--extra-index-url`, o `requirements.txt` falha com `No matching distribution found for torch==2.5.1+cu121`. A variante para CPU foi testada no Windows; no Linux, o `torch` do PyPI já vem com suporte a CUDA (download maior).
 
 O `requirements-ml.txt` só é necessário para rodar os scripts de treino e experimentos de `backend/ml/` (inclui o EasyOCR). A API não precisa dele.
 
@@ -58,8 +78,9 @@ DATABASE_URL_TESTE=postgresql+psycopg://<usuario>:<senha>@localhost:5432/diagnos
 # Opcionais (padrão entre parênteses)
 # ALGORITHM=HS256
 # ACCESS_TOKEN_EXPIRE_MINUTES=480
-# MODELOS_DIR=<pasta com os arquivos dos modelos de IA>
-# HF_HOME_IA=<pasta de cache do modelo CLIP>
+# CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173   # endereços do frontend, separados por vírgula
+# MODELOS_DIR=<pasta dos modelos de IA>      # (backend/modelos)
+# HF_HOME_IA=<pasta do cache do CLIP>        # (backend/modelos/hf_cache)
 # PRECARREGAR_IA=true        # carrega a IA ao ligar o servidor (padrão: false)
 # LIMIAR_TEXTO=0.6
 # LIMIAR_FOTO=0.5
@@ -71,11 +92,14 @@ Para gerar uma `SECRET_KEY`: `python -c "import secrets; print(secrets.token_url
 
 ### 3. Banco de dados
 
-Crie um banco vazio no PostgreSQL (o nome é o que você colocou em `DATABASE_URL`) e aplique as migrações:
+Crie um banco vazio no PostgreSQL com o nome que você colocou em `DATABASE_URL` (o comando pede a senha do usuário `postgres`) e aplique as migrações:
 
 ```bash
+psql -U postgres -h localhost -c "CREATE DATABASE diagnostico_motores;"
 alembic upgrade head
 ```
+
+Se o `psql` não for encontrado no Windows, ele fica em `C:\Program Files\PostgreSQL\17\bin\`; o banco também pode ser criado pelo pgAdmin.
 
 ### 4. Tipos de falha
 
@@ -85,8 +109,6 @@ python seed_dev.py
 
 Cadastra os tipos de falha (Bobinagem/Estator, Rotor, Rolamento e Carcaça). O script só insere em tabelas vazias e pode ser rodado de novo sem duplicar nada.
 
-> **Problema conhecido:** além dos tipos de falha, o script tenta criar duas evidências de exemplo para as ocorrências 1 e 2. Num banco novo, sem essas ocorrências, ele falha e **desfaz tudo, inclusive os tipos de falha**. Ver [Limitações](#limitações-conhecidas-do-mvp).
-
 ### 5. Primeiro administrador
 
 ```bash
@@ -95,7 +117,15 @@ python criar_admin.py
 
 Pede nome, e-mail e senha pelo terminal (a senha é digitada sem aparecer na tela). Só o hash da senha vai para o banco. Os demais usuários (analistas) são criados depois pela tela **Usuários**, que só o admin vê.
 
-### 6. Iniciar a API
+### 6. Dados de demonstração (opcional)
+
+```bash
+python seed_demo.py
+```
+
+Cria dados **100% fictícios** para ver o sistema funcionando: 4 motobombas, 5 ocorrências e 15 imagens desenhadas na hora (etiquetas e "fotos" com o aviso *IMAGEM FICTÍCIA*), gravadas em `backend/uploads/`. As ocorrências ficam em nome do primeiro administrador e não têm número de RAT. Por segurança, o script **só roda com a tabela de ocorrências vazia** e pede que você digite `DEMO` para confirmar. Os laudos não são criados: emita-os pela tela, para ver o fluxo completo.
+
+### 7. Iniciar a API
 
 ```bash
 uvicorn main:app
@@ -103,7 +133,7 @@ uvicorn main:app
 
 Para subir a API a partir da raiz do projeto, use `uvicorn --app-dir backend main:app`. O botão "Run Python File" do VS Code **não** inicia o servidor: o `main.py` só define a aplicação, então ele apenas carrega o arquivo e termina.
 
-A API fica em `http://127.0.0.1:8000` e a documentação interativa em `http://127.0.0.1:8000/docs`. Durante o desenvolvimento dá para usar `uvicorn main:app --reload`; para demonstração, prefira sem `--reload`, porque cada recarga descarta a IA da memória.
+A API fica em `http://127.0.0.1:8000` e a documentação interativa em `http://127.0.0.1:8000/docs`. Para usar outra porta (ex.: `uvicorn main:app --port 8010`), ajuste também o `VITE_API_URL` do frontend. Durante o desenvolvimento dá para usar `uvicorn main:app --reload`; para demonstração, prefira sem `--reload`, porque cada recarga descarta a IA da memória.
 
 ---
 
@@ -117,13 +147,22 @@ npm run build    # checagem de tipos + build de produção em frontend/dist/
 npm run lint     # ESLint
 ```
 
-O endereço da API está fixo em `frontend/src/lib/api.ts` (`API_BASE_URL = "http://127.0.0.1:8000"`), e a API só aceita chamadas (CORS) de `http://localhost:5173` e `http://127.0.0.1:5173`.
+### Endereços e portas
+
+| Variável | Onde | Padrão | Para quê |
+|---|---|---|---|
+| `VITE_API_URL` | `frontend/.env` (modelo em `frontend/.env.example`) | `http://localhost:8000` | Endereço da API que o frontend chama |
+| `CORS_ORIGINS` | `backend/.env` (modelo em `backend/.env.example`) | `http://localhost:5173,http://127.0.0.1:5173` | Endereços do frontend que a API aceita, separados por vírgula |
+
+Exemplo com a API na porta 8010 e o frontend na 5183: `VITE_API_URL=http://localhost:8010` no `frontend/.env`, `CORS_ORIGINS=http://localhost:5183` no `backend/.env`, e `npm run dev -- --port 5183`. O `VITE_API_URL` é lido quando o `npm run dev` começa (reinicie depois de mudar) ou no `npm run build`.
 
 ---
 
 ## Modelos de IA
 
-Os modelos **não estão no repositório**. A API procura, na pasta definida por `MODELOS_DIR` (padrão em `backend/config.py`), os arquivos:
+Os modelos **não acompanham o projeto**: são derivados de relatos e fotos reais de clientes da empresa parceira (o modelo de texto guarda, por exemplo, os números das RATs usadas no treino). **Sem eles, a IA fica indisponível e o resto do sistema funciona normalmente** (veja abaixo). Para avaliação, eles podem ser entregues em privado pelo autor, fora do GitHub.
+
+A API procura, na pasta `MODELOS_DIR` (padrão: `backend/modelos/`, que está no `.gitignore`), os arquivos:
 
 | Arquivo | Conteúdo |
 |---|---|
@@ -131,7 +170,25 @@ Os modelos **não estão no repositório**. A API procura, na pasta definida por
 | `foto_clip.joblib` | Classificadores das fotos (regressão logística sobre vetores CLIP) |
 | `metadata.json` | Versões, contagens do treino, modelo CLIP usado e métricas de validação |
 
-O modelo de imagem **CLIP** (`openai/clip-vit-base-patch32`, revisão registrada em `metadata.json`) é lido do cache do Hugging Face na pasta `HF_HOME_IA`. A API roda **offline**: nunca baixa nada e nenhuma foto ou relato sai da máquina. O cache precisa ser preenchido uma vez antes, por exemplo com `huggingface-cli download openai/clip-vit-base-patch32` tendo a variável `HF_HOME` apontando para essa pasta.
+Se os modelos estiverem em outra pasta, aponte para ela no `backend/.env`, por exemplo:
+
+```ini
+MODELOS_DIR=D:\pasta\dos\modelos
+HF_HOME_IA=D:\pasta\do\cache_do_clip
+```
+
+O modelo de imagem **CLIP** (`openai/clip-vit-base-patch32`) é lido do cache do Hugging Face na pasta `HF_HOME_IA` (padrão: `backend/modelos/hf_cache/`). A API roda **offline**: nunca baixa nada e nenhuma foto ou relato sai da máquina. O cache precisa ser preenchido **uma vez**, com internet: dentro de `backend/`, com o ambiente virtual ativado, rode (cerca de 580 MB; menos de um minuto numa conexão rápida):
+
+```bash
+# Windows (PowerShell):
+$env:HF_HOME = "modelos\hf_cache"
+# Linux/macOS:
+export HF_HOME=modelos/hf_cache
+
+python -c "from huggingface_hub import hf_hub_download as d; r='bf8895cff1da285aa497db31204d14464adcaa7c'; [d('openai/clip-vit-base-patch32', f, revision=r) for f in ('config.json', 'model.safetensors')]; d('openai/clip-vit-base-patch32', 'preprocessor_config.json')"
+```
+
+São três arquivos: os pesos (`model.safetensors`) e a configuração do modelo na revisão `bf8895cf…` (a registrada em `metadata.json`), e o `preprocessor_config.json` da revisão principal. **Não** use `huggingface-cli download openai/clip-vit-base-patch32` sem a revisão: ele baixa ~1,8 GB da revisão principal, sem o `model.safetensors` que a API exige, e a IA continua indisponível. No Windows, os avisos sobre *symlinks* e *hf_xet* podem ser ignorados. Se o `HF_HOME` usado no download não for o padrão, ponha a mesma pasta em `HF_HOME_IA`.
 
 Os modelos são gerados por `backend/ml/treinar_modelos_v2.py`, que depende dos dados de `dados/` (fora do repositório).
 
@@ -158,7 +215,7 @@ Depois, dentro de `backend/`, com o ambiente virtual ativado: `python -m pytest`
 ## Estrutura de pastas
 
 ```
-diagnostico-motores/
+diagnostico-falhas-motores-inducao/
 ├── backend/
 │   ├── main.py              # rotas da API (FastAPI)
 │   ├── models.py            # tabelas (SQLAlchemy)
@@ -168,9 +225,12 @@ diagnostico-motores/
 │   ├── database.py          # conexão com o PostgreSQL
 │   ├── laudo_pdf.py         # geração do PDF do laudo (ReportLab)
 │   ├── seed_dev.py          # tipos de falha
+│   ├── seed_demo.py         # dados fictícios de demonstração (só em banco sem ocorrências)
 │   ├── criar_admin.py       # cria o primeiro administrador
+│   ├── requirements.txt     # dependências com PyTorch para CUDA (requirements-cpu.txt: sem GPU)
 │   ├── alembic/             # migrações do banco
 │   ├── ml/                  # inferência da IA (inferencia.py) e scripts de treino e experimentos
+│   ├── modelos/             # modelos de IA e cache do CLIP (padrão; fora do git)
 │   ├── tests/               # testes (pytest)
 │   └── uploads/             # fotos enviadas e PDFs dos laudos (fora do git)
 ├── frontend/
@@ -189,11 +249,11 @@ diagnostico-motores/
 | O quê | Por quê |
 |---|---|
 | `dados/` | RATs reais da empresa parceira (PDFs, relatos, fotos), datasets e relatórios dos experimentos. São dados de clientes |
-| Modelos de IA (`*.joblib`, `*.parquet`, `*.csv` de `backend/ml/`) e a pasta de `MODELOS_DIR` | São derivados das fotos e relatos reais, então têm a mesma sensibilidade dos dados |
+| Modelos de IA (`backend/modelos/`, `*.joblib`, `*.parquet`, `*.csv` de `backend/ml/`) e o cache do CLIP | São derivados das fotos e relatos reais, então têm a mesma sensibilidade dos dados. O CLIP é baixado da Hugging Face (veja [Modelos de IA](#modelos-de-ia)) |
 | `backend/uploads/` | Fotos e laudos enviados pelo sistema |
 | `.env` | Senha do banco e chave de assinatura dos tokens |
 
-Sem esses itens, o sistema roda completo, apenas sem a IA, e os scripts de treino e experimento não têm o que processar.
+Sem esses itens, o sistema roda completo, apenas sem a IA (use o `seed_demo.py` para ter dados fictícios na tela), e os scripts de treino e experimento não têm o que processar.
 
 ---
 
@@ -202,5 +262,5 @@ Sem esses itens, o sistema roda completo, apenas sem a IA, e os scripts de trein
 - **A IA cobre só Bobinagem/Estator e Rolamento.** Rotor, Carcaça e outros tipos são sempre escolhidos pelo analista.
 - **A validação da IA é limitada.** Os rótulos de treino vieram de regras de palavras-chave aplicadas aos laudos, não de conferência manual. A amostra de 150 RATs para rotulagem manual ainda não foi rotulada, e os limiares de sugestão (`LIMIAR_TEXTO`, `LIMIAR_FOTO`) ainda não foram calibrados com casos reais.
 - **O texto-base do laudo é provisório.** Ele saiu do levantamento dos laudos antigos e ainda precisa ser validado pela empresa.
-- **Não há implantação em produção.** O sistema roda localmente: endereço da API fixo no código, CORS só para `localhost`, arquivos gravados no disco local e sem HTTPS.
-- **`seed_dev.py` falha num banco novo.** Ver o passo 4 da configuração do backend.
+- **Não há implantação em produção.** O sistema roda localmente: arquivos gravados no disco local e sem HTTPS (endereço da API e CORS são configuráveis, veja [Endereços e portas](#endereços-e-portas)).
+- **A IA depende de modelos que não acompanham o projeto.** Sem eles, a análise responde "IA indisponível" e tudo é feito manualmente.
