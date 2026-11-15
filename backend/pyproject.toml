@@ -1,2 +1,12 @@
 [tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
+# Os parâmetros do FastAPI (File(...), Form(...), Depends(...) etc.) declaram de onde vem cada valor
+# da requisição; não são valores padrão mutáveis. Sem isto o Ruff acusa B008 nos endpoints.
+extend-immutable-calls = [
+    "fastapi.File",
+    "fastapi.Form",
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Body",
+    "fastapi.Header",
+    "fastapi.Security",
+]

@@ -33,9 +33,8 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.neighbors import NearestNeighbors
-
 from extrair_features import carregar_extrator, extrair_vetor
+from sklearn.neighbors import NearestNeighbors
 
 RAIZ = Path(__file__).resolve().parents[2]
 MANIFEST_CATEGORIAS = RAIZ / "dados" / "manifest_categorias.csv"

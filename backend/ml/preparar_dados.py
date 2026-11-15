@@ -17,8 +17,8 @@ Uso:
     backend/.venv/Scripts/python.exe backend/ml/preparar_dados.py
 """
 
-import csv
 import collections
+import csv
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]

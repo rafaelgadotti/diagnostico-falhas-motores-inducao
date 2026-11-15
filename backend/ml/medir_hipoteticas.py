@@ -28,8 +28,15 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ))  # categorizar_rats.py e triagem_*.py ficam na raiz do projeto
 
-from categorizar_rats import SEPARADOR_FRASE, carregar_regras, categorizar, ler_csv, sem_acento  # noqa: E402
-from montar_dataset_v2 import COMBINACOES, SAIDA as DATASET_PATH, combinacao  # noqa: E402
+from categorizar_rats import (  # noqa: E402
+    SEPARADOR_FRASE,
+    carregar_regras,
+    categorizar,
+    ler_csv,
+    sem_acento,
+)
+from montar_dataset_v2 import COMBINACOES, combinacao  # noqa: E402
+from montar_dataset_v2 import SAIDA as DATASET_PATH
 from triagem_pdfs import carregar_lexico  # noqa: E402
 from validar_texto_v2 import ROTULOS  # noqa: E402
 

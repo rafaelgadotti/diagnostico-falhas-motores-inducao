@@ -68,9 +68,11 @@ from montar_dataset_v2 import (  # noqa: E402
     CATEGORIAS_DO_DATASET,
     MARCACOES_MANUAIS_QUE_EXCLUEM,
     ROLAMENTO,
-    SAIDA as DATASET_PATH,
     extrair_constatacao,
     uma_linha,
+)
+from montar_dataset_v2 import (
+    SAIDA as DATASET_PATH,
 )
 from preparar_texto import extrair_defeito_reclamado, normalizar_layout, preprocessar  # noqa: E402
 from triagem_pdfs import carregar_lexico, extrair_texto  # noqa: E402

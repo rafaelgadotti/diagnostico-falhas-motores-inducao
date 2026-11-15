@@ -87,8 +87,8 @@ from sqlalchemy.orm import Session  # noqa: E402
 
 import main  # noqa: E402
 import models  # noqa: E402
-from datas import agora_utc  # noqa: E402
 from database import engine, get_db  # noqa: E402
+from datas import agora_utc  # noqa: E402
 from security import criar_access_token  # noqa: E402
 
 

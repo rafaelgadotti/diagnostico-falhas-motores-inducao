@@ -23,11 +23,10 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from preparar_texto import preprocessar
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics import confusion_matrix
 from sklearn.neighbors import NearestNeighbors
-
-from preparar_texto import preprocessar
 
 RAIZ = Path(__file__).resolve().parents[2]
 DADOS_TEXTO = Path(__file__).parent / "dados_texto.csv"

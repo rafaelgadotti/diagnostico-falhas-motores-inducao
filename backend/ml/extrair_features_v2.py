@@ -46,11 +46,10 @@ os.environ["TORCH_HOME"] = str(CACHE_MODELOS)
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import transformers  # noqa: E402
-from PIL import Image, ImageOps  # noqa: E402
-from transformers import AutoImageProcessor, AutoModel, CLIPImageProcessor, CLIPModel  # noqa: E402
-
 from extrair_features import PREPROCESSAMENTO as PREPROCESSAMENTO_RESNET  # noqa: E402
 from extrair_features import carregar_extrator as carregar_resnet34  # noqa: E402
+from PIL import Image, ImageOps  # noqa: E402
+from transformers import AutoImageProcessor, AutoModel, CLIPImageProcessor, CLIPModel  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[2]
 DATASET_PATH = RAIZ / "dados" / "dataset_v2.csv"

@@ -4,8 +4,13 @@ from typing import Annotated
 
 from pydantic import BaseModel, StringConstraints, field_validator, model_validator
 
-from models import CategoriaFalha, Desfecho, PerfilUsuario, StatusOcorrencia, TipoEvidencia
-
+from models import (
+    CategoriaFalha,
+    Desfecho,
+    PerfilUsuario,
+    StatusOcorrencia,
+    TipoEvidencia,
+)
 
 TextoObrigatorio = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 

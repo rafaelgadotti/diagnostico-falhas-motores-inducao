@@ -48,10 +48,12 @@ from categorizar_rats import (  # noqa: E402
 from montar_dataset_v2 import (  # noqa: E402
     FOTOS_LOTE1_DIR,
     FOTOS_LOTE2_DIR,
-    SAIDA as DATASET_PATH,
     extrair_constatacao,
     pastas_fotos_lote2,
     uma_linha,
+)
+from montar_dataset_v2 import (
+    SAIDA as DATASET_PATH,
 )
 from preparar_texto import extrair_defeito_reclamado, normalizar_layout  # noqa: E402
 from triagem_pdfs import carregar_lexico, extrair_texto  # noqa: E402

@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session, selectinload
 import laudo_pdf
 import models
 from config import settings
-from datas import agora_utc
 from database import get_db
+from datas import agora_utc
 from ml import inferencia
 from schemas import (
     ConcordanciaIA,
@@ -34,10 +34,10 @@ from schemas import (
     LaudoHistoricoItem,
     LaudoRead,
     LoginRequest,
-    MotorCreate,
     MotobombaHistorico,
     MotobombaRanking,
     MotobombaResumo,
+    MotorCreate,
     MotorHistorico,
     MotorRead,
     OcorrenciaCreate,

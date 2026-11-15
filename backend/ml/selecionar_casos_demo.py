@@ -37,6 +37,8 @@ from categorizar_rats import (  # noqa: E402
 )
 from montar_dataset_v2 import (  # noqa: E402
     SAIDA as DATASET,
+)
+from montar_dataset_v2 import (
     extrair_constatacao,  # noqa: F401  (mantido por clareza da origem das regras)
     fotos_lote1,
     fotos_lote2,
