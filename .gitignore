@@ -41,3 +41,6 @@ backend/ml/**/*.joblib
 *.bak
 backups/
 uploads_*/
+
+# Modelos de IA e cache do CLIP (padrão de MODELOS_DIR e HF_HOME_IA): não acompanham o projeto
+backend/modelos/

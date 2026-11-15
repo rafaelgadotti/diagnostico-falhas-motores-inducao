@@ -1,4 +1,4 @@
-"""Configuração por ambiente: CORS_ORIGINS."""
+"""Configuração por ambiente: CORS_ORIGINS e pastas padrão dos modelos de IA."""
 
 import config
 
@@ -30,3 +30,15 @@ def test_api_usa_as_origens_da_configuracao(client):
     )
     assert "access-control-allow-origin" not in negada.headers
 
+
+def test_modelos_padrao_ficam_dentro_do_projeto(monkeypatch):
+    monkeypatch.delenv("MODELOS_DIR", raising=False)
+    monkeypatch.delenv("HF_HOME_IA", raising=False)
+    s = _settings(monkeypatch)
+    assert s.modelos_dir == config.BACKEND_DIR / "modelos"
+    assert s.hf_home_ia == config.BACKEND_DIR / "modelos" / "hf_cache"
+
+
+def test_modelos_podem_apontar_para_outra_pasta(monkeypatch, tmp_path):
+    s = _settings(monkeypatch, MODELOS_DIR=str(tmp_path / "m"), HF_HOME_IA=str(tmp_path / "h"))
+    assert (s.modelos_dir, s.hf_home_ia) == (tmp_path / "m", tmp_path / "h")

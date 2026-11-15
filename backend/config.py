@@ -17,9 +17,11 @@ class Settings(BaseSettings):
     # Endereços (origens) do frontend que podem chamar a API, separados por vírgula.
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    # IA (backend/ml/inferencia.py). Sobrescrevíveis por variável de ambiente com o mesmo nome.
-    modelos_dir: Path = Path(r"D:\diagnostico-motores-dados\modelos_v2")
-    hf_home_ia: Path = Path(r"D:\diagnostico-motores-dados\cache_modelos")
+    # IA (backend/ml/inferencia.py). Os modelos NÃO vêm com o projeto: sem eles a IA fica
+    # indisponível (a API responde 503). Pastas padrão dentro do projeto, ambas no .gitignore;
+    # MODELOS_DIR e HF_HOME_IA no .env apontam para outro lugar.
+    modelos_dir: Path = BACKEND_DIR / "modelos"
+    hf_home_ia: Path = BACKEND_DIR / "modelos" / "hf_cache"
     # Limiares provisórios (ainda sem calibração com casos reais).
     limiar_texto_sim_min: float = 0.15
     limiar_texto: float = 0.6
