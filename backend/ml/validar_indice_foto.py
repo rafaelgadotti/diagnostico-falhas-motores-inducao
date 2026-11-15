@@ -1,29 +1,3 @@
-"""
-Etapa 4 (passo 4): validacao leave-one-out da busca por foto, no MESMO
-formato usado para o texto (indice_similaridade_texto.py / validar_leave_one_out),
-para comparar os dois lado a lado.
-
-So mede o indice ja existente (indice_similaridade.joblib, sobre as 635
-fotos com fora_de_escopo_bomba == "não") -- nao treina nada novo, nao mexe
-no classificador de imagem (encerrado como experimento documentado).
-
-Passo a passo:
-1. Avalia so RATs com categoria_final conhecida (exclui "Não identificada"
-   da avaliação, mas as fotos desses RATs continuam no indice/espaco de busca).
-2. Por FOTO: acha a foto mais parecida entre TODAS as fotos de OUTROS RATs
-   (nunca uma foto do mesmo RAT da consulta) e compara a categoria do RAT
-   dono dela com a categoria real da foto de consulta -> taxa de acerto por FOTO.
-3. Agrega por RAT: entre as fotos daquele RAT, qual categoria apareceu mais
-   entre os vizinhos encontrados (moda) -> predicao do RAT -> taxa de
-   acerto por RAT.
-4. Compara com baseline (sempre prevê a categoria majoritária) no mesmo
-   subconjunto de RATs avaliados.
-5. Imprime taxa por foto, taxa por RAT, baseline e matriz de confusão por RAT.
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/validar_indice_foto.py
-"""
-
 from pathlib import Path
 
 import joblib
@@ -38,11 +12,6 @@ TABELA_PATH = MODELOS_DIR / "indice_similaridade_tabela.csv"
 
 
 def carregar_matriz_na_ordem_da_tabela(tabela: pd.DataFrame) -> np.ndarray:
-    """indice_similaridade.joblib foi treinado com as linhas na mesma ordem
-    de indice_similaridade_tabela.csv (ver listar_fotos_em_escopo() em
-    indice_similaridade.py); reconstruimos a matriz de features na mesma
-    ordem a partir de features_visao.parquet (+ as fotos extras de 'Não
-    identificada', que tambem foram salvas la dentro na hora de montar o indice)."""
     df_features = pd.read_parquet(FEATURES_PATH)
     cols_feature = [c for c in df_features.columns if c.startswith("feature_")]
     vetor_por_caminho = {
@@ -52,9 +21,6 @@ def carregar_matriz_na_ordem_da_tabela(tabela: pd.DataFrame) -> np.ndarray:
 
     faltando = [c for c in tabela["caminho_foto"] if c not in vetor_por_caminho]
     if faltando:
-        # fotos de RATs "Não identificada" nao ficaram no parquet do passo 2;
-        # foram extraidas on-the-fly ao montar o indice. Reextrai aqui do
-        # mesmo jeito para reconstruir a matriz completa.
         import sys
         sys.path.insert(0, str(Path(__file__).parent))
         from extrair_features import carregar_extrator, extrair_vetor
@@ -79,11 +45,10 @@ def main() -> None:
     indice_completo.fit(X)
     _, indices_vizinhos = indice_completo.kneighbors(X, n_neighbors=n)
 
-    # --- passo 2: taxa de acerto por FOTO ---
     predicao_categoria_por_foto = np.empty(n, dtype=object)
     for i in range(n):
         for j in indices_vizinhos[i]:
-            if j != i and rat_por_linha[j] != rat_por_linha[i]:  # nunca foto do mesmo RAT
+            if j != i and rat_por_linha[j] != rat_por_linha[i]:
                 predicao_categoria_por_foto[i] = categoria_por_linha[j]
                 break
 
@@ -93,7 +58,6 @@ def main() -> None:
     print(f"\nFotos avaliadas (categoria_final conhecida): {avaliar_foto.sum()}")
     print(f"Taxa de acerto top-1 POR FOTO: {taxa_acerto_foto:.3f}")
 
-    # --- passo 3: agrega por RAT (moda das categorias vizinhas encontradas) ---
     df = pd.DataFrame({
         "rat_numero": rat_por_linha,
         "categoria_real": categoria_por_linha,
@@ -117,12 +81,10 @@ def main() -> None:
     print(f"\nRATs avaliados (categoria_final conhecida): {len(por_rat)}")
     print(f"Taxa de acerto top-1 POR RAT (agregado por moda das fotos): {taxa_acerto_rat:.3f}")
 
-    # --- passo 4: baseline ---
     classe_majoritaria = pd.Series(y_true).value_counts().idxmax()
     acuracia_baseline = (y_true == classe_majoritaria).mean()
     print(f"Acurácia do baseline (sempre prevê '{classe_majoritaria}', classe majoritária): {acuracia_baseline:.3f}")
 
-    # --- passo 5: matriz de confusão por RAT ---
     classes_presentes = sorted(set(y_true) | set(y_pred))
     print(f"\nMatriz de confusão por RAT (linhas=real, colunas=predito) -- classes: {classes_presentes}")
     print(confusion_matrix(y_true, y_pred, labels=classes_presentes))

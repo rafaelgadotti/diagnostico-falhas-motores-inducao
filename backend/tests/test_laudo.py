@@ -25,7 +25,6 @@ def logs(db, ocorrencia_id, acao):
     ).all()
 
 
-# ---------------------------------------------------------------- permissões e 404
 ROTAS_POST = ("assumir", "aguardar-informacao", "retomar", "laudo")
 
 
@@ -60,13 +59,11 @@ def test_delete_inexistente_da_404(client, h_admin):
     assert client.delete("/ocorrencias/99999999", headers=h_admin).status_code == 404
 
 
-# ---------------------------------------------------------------- status
 def test_assumir(client, db, nova_ocorrencia, h_analista):
     o = nova_ocorrencia()
     r = client.post(f"/ocorrencias/{o.id}/assumir", headers=h_analista)
     assert r.status_code == 200 and r.json()["status"] == "em_analise"
     assert len(logs(db, o.id, "analise_assumida")) == 1
-    # repetir é idempotente: 200, sem novo log
     r = client.post(f"/ocorrencias/{o.id}/assumir", headers=h_analista)
     assert r.status_code == 200 and r.json()["status"] == "em_analise"
     assert len(logs(db, o.id, "analise_assumida")) == 1
@@ -84,7 +81,6 @@ def test_aguardar_informacao(client, db, nova_ocorrencia, h_analista):
         r = client.post(f"/ocorrencias/{o.id}/aguardar-informacao", headers=h_analista)
         assert r.status_code == 200 and r.json()["status"] == "aguardando_info"
         assert len(logs(db, o.id, "aguardando_informacao")) == 1
-        # já aguardando: 200 sem alterar
         assert client.post(f"/ocorrencias/{o.id}/aguardar-informacao", headers=h_analista).status_code == 200
         assert len(logs(db, o.id, "aguardando_informacao")) == 1
     assert client.post(f"/ocorrencias/{nova_ocorrencia(S.concluida).id}/aguardar-informacao", headers=h_analista).status_code == 409
@@ -110,7 +106,6 @@ def test_atualizada_em_muda_nas_transicoes(client, db, nova_ocorrencia, h_analis
         assert client.post(f"/ocorrencias/{o.id}/{rota}", headers=h_analista).status_code == 200
         db.expire_all()
         assert db.get(models.Ocorrencia, o.id).atualizada_em > passado, rota
-    # sem mudança (idempotente), o campo não é tocado
     o = nova_ocorrencia(S.em_analise)
     o.atualizada_em = passado
     db.flush()
@@ -138,7 +133,6 @@ def test_criacao_grava_atualizada_em_e_auditoria(client, db, motor, h_analista):
     assert json.loads(log.detalhes) == {"motor_id": motor.id}
 
 
-# ---------------------------------------------------------------- laudo
 def test_laudo_improcedente(client, db, nova_ocorrencia, h_analista, analista, tipos):
     o = nova_ocorrencia(S.em_analise)
     r = client.post(
@@ -152,7 +146,6 @@ def test_laudo_improcedente(client, db, nova_ocorrencia, h_analista, analista, t
     assert j["numero_laudo"].startswith(f"LD-{agora_utc().year}-")
     assert j["gera_pdf"] is True and j["garantia_procedente"] is False
     assert j["detalhes_desfecho"] == "detalhes"
-    # Improcedente: o PDF é gerado na emissão (Bloco 1).
     assert j["arquivo_pdf"] == f"uploads/laudos/{j['numero_laudo']}.pdf"
     assert j["analista"] == {"id": analista.id, "nome": analista.nome}
     assert j["tipo_falha"]["nome"] == "Rolamento"
@@ -206,7 +199,6 @@ def test_validacao_do_corpo(client, nova_ocorrencia, h_analista, tipos):
     assert client.post(f"/ocorrencias/{o.id}/laudo", json=sem_desfecho, headers=h_analista).status_code == 422
     longo = corpo(t, detalhes_desfecho="x" * 2001)
     assert client.post(f"/ocorrencias/{o.id}/laudo", json=longo, headers=h_analista).status_code == 422
-    # vazio vira None
     r = client.post(f"/ocorrencias/{o.id}/laudo", json=corpo(t, detalhes_desfecho="   "), headers=h_analista)
     assert r.status_code == 201 and r.json()["detalhes_desfecho"] is None
 
@@ -235,7 +227,6 @@ def test_get_laudo(client, nova_ocorrencia, h_analista, h_tecnico, tipos):
     assert r.json() == esperado
 
 
-# ---------------------------------------------------------------- concordância com a IA
 def _linhas_ia(db, ocorrencia, sugerido=None, so_texto=False):
     t_bob, t_rol = None, None
     from sqlalchemy import select as sel
@@ -270,7 +261,6 @@ def test_concordancia_com_a_ia(client, db, nova_ocorrencia, h_analista, tipos, c
     assert detalhes["tipo_sugerido"] == esperado_sugerido
 
 
-# ---------------------------------------------------------------- exclusão
 def test_exclusao_pelo_admin(client, db, motor, nova_ocorrencia, h_admin, admin, tecnico, uploads, tipos):
     o = nova_ocorrencia()
     oid = o.id
@@ -293,13 +283,11 @@ def test_exclusao_pelo_admin(client, db, motor, nova_ocorrencia, h_admin, admin,
 
     db.expire_all()
     assert db.get(models.Ocorrencia, oid) is None
-    assert db.get(models.Motor, motor_id) is not None  # o motor permanece
+    assert db.get(models.Motor, motor_id) is not None
     assert db.scalar(select(func.count()).select_from(models.Evidencia).where(models.Evidencia.ocorrencia_id == oid)) == 0
     assert db.scalar(select(func.count()).select_from(models.PreDiagnostico).where(models.PreDiagnostico.ocorrencia_id == oid)) == 0
-    # o log antigo sobrevive, com ocorrencia_id NULL
     sobrevivente = db.get(models.LogAuditoria, antigo_id)
     assert sobrevivente is not None and sobrevivente.ocorrencia_id is None
-    # auditoria da exclusão: sem ocorrencia_id e sem nome de cliente nem relato
     exclusoes = db.scalars(
         select(models.LogAuditoria).where(
             models.LogAuditoria.acao == "ocorrencia_excluida", models.LogAuditoria.usuario_id == admin.id
@@ -331,7 +319,6 @@ def test_exclusao_com_laudo_da_409(client, db, nova_ocorrencia, h_admin, h_anali
 
 
 def test_laudo_com_desfecho_cortesia(client, nova_ocorrencia, h_analista, tipos):
-    """Exige a migração b7c4e2a91d03 (valor 'cortesia' no enum desfecho do banco)."""
     o = nova_ocorrencia()
     r = client.post(
         f"/ocorrencias/{o.id}/laudo", json=corpo(tipos["Rolamento"], desfecho="cortesia"), headers=h_analista

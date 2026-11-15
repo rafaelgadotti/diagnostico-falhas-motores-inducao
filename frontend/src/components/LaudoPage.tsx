@@ -20,7 +20,6 @@ type Carga =
   | { estado: "erro" }
   | { estado: "pronto"; laudo: Laudo; ocorrencia: OcorrenciaDetalhe }
 
-/** O endereço usa o número do laudo; a busca do Histórico devolve a ocorrência dele. */
 async function carregar(numero: string): Promise<Carga> {
   const achado = (await getLaudos(numero)).find((l) => l.numero_laudo === numero)
   if (!achado) return { estado: "nao_encontrado" }

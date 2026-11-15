@@ -39,7 +39,6 @@ export function BaixarPdfButton({
         className={className ?? "gap-1.5 text-xs"}
         disabled={baixando}
         onClick={(e) => {
-          // Na tabela do Histórico a linha inteira é clicável.
           e.stopPropagation()
           baixar()
         }}

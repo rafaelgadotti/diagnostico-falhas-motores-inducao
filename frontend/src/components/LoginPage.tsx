@@ -41,7 +41,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
   return (
     <div className="dark relative flex min-h-screen bg-background text-foreground">
-      {/* A largura fica sempre em 40%: o conteúdo encolhe junto, em vez de alargar o painel. */}
       <div className="relative hidden w-2/5 min-w-0 shrink-0 flex-col items-center justify-center bg-[#006557] p-6 md:flex lg:p-10">
         <div className="relative z-20 flex w-full max-w-xs flex-col items-center gap-6">
           <div className="flex size-17 items-center justify-center rounded-full border border-white/30 bg-white/12">
@@ -55,7 +54,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </p>
         </div>
 
-        {/* Linha luminosa presa à borda do próprio painel: as duas nunca se desencontram. */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 z-10 w-0.5 translate-x-1/2"

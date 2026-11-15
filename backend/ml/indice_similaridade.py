@@ -1,32 +1,3 @@
-"""
-Etapa 4 (passo 4): indice de busca por similaridade (k-NN) sobre os vetores
-de features do ResNet34, para mostrar ao analista RATs parecidos com uma
-foto nova.
-
-Diferente do classificador (passo 3), aqui NAO agrupamos em "Outras": usamos
-a categoria_original (Bobinagem, Rolamento, Rotor, Estator, Carcaça, Outra,
-Não identificada) para poder mostrar ao analista a categoria mais especifica
-possivel. O escopo tambem e mais amplo que o do classificador: inclui os
-RATs "Não identificada" (sem rótulo confiavel pra treinar, mas ainda uteis
-como referencia de similaridade), e usa todo RAT com fora_de_escopo_bomba
-== "não" (exclui os RATs fora do escopo motor e um caso de fronteira que
-segue em revisao manual).
-
-Reaproveita os vetores ja calculados em features_visao.parquet (passo 2)
-para as fotos que ja estao la, e extrai features so para as fotos que
-faltam (as dos RATs "Não identificada", que o passo 1/2 nao processou).
-
-Salva:
-- backend/ml/models/indice_similaridade.joblib -> o NearestNeighbors treinado
-- backend/ml/models/indice_similaridade_tabela.csv -> tabela auxiliar
-  (rat_numero, categoria_original, caminho_foto) na MESMA ordem das linhas
-  usadas para treinar o indice, para traduzir um indice de vizinho de volta
-  em RAT/foto/categoria.
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/indice_similaridade.py
-"""
-
 import csv
 from pathlib import Path
 
@@ -44,12 +15,10 @@ FEATURES_PATH = Path(__file__).parent / "features_visao.parquet"
 INDICE_SAIDA = Path(__file__).parent / "models" / "indice_similaridade.joblib"
 TABELA_SAIDA = Path(__file__).parent / "models" / "indice_similaridade_tabela.csv"
 
-N_VIZINHOS_BUSCA = 30  # margem para conseguir 5 RATs DISTINTOS depois de filtrar repeticoes
+N_VIZINHOS_BUSCA = 30
 
 
 def listar_fotos_em_escopo() -> list[dict]:
-    """Todas as fotos de RATs com fora_de_escopo_bomba == 'não', com a
-    categoria_original (sem agrupar em 'Outras')."""
     with open(MANIFEST_CATEGORIAS, encoding="utf-8") as f:
         rats = list(csv.DictReader(f))
 
@@ -72,8 +41,6 @@ def listar_fotos_em_escopo() -> list[dict]:
 
 
 def montar_matriz_features(linhas: list[dict]) -> np.ndarray:
-    """Reaproveita vetores ja calculados em features_visao.parquet; extrai
-    on-the-fly so os que faltam (fotos de RATs 'Não identificada')."""
     df_existente = pd.read_parquet(FEATURES_PATH) if FEATURES_PATH.exists() else pd.DataFrame(columns=["caminho_foto"])
     cols_feature = [c for c in df_existente.columns if c.startswith("feature_")]
     existente_por_caminho = {
@@ -119,9 +86,6 @@ def construir_indice() -> None:
 
 
 def buscar_rats_parecidos(caminho_foto_nova: str, top_n: int = 5) -> list[dict]:
-    """Dado o caminho de uma foto nova, retorna os `top_n` RATs mais
-    parecidos (um por RAT, sem repetir), ordenados por distancia da foto
-    mais proxima de cada RAT."""
     indice: NearestNeighbors = joblib.load(INDICE_SAIDA)
     tabela = pd.read_csv(TABELA_SAIDA, dtype={"rat_numero": str})
 

@@ -1,23 +1,3 @@
-"""
-Etapa 5 (partes 2-4): TF-IDF sobre o relato_bruto (queixa inicial) e busca
-por RATs parecidos por texto, com validacao honesta (top-1 vs. baseline
-majoritario), no mesmo espirito da validacao feita para a busca por foto.
-
-Entrada: backend/ml/dados_texto.csv (118 RATs com relato_bruto, gerado por
-preparar_texto.py).
-
-Salva em backend/ml/models/ (mesmo padrao dos artefatos anteriores, ja
-protegidos pelo .gitignore):
-- tfidf_vectorizer.joblib       -> o TfidfVectorizer treinado
-- tfidf_vetores_texto.joblib    -> a matriz esparsa (118 x vocabulario)
-- indice_similaridade_texto.joblib       -> NearestNeighbors (cosine) sobre os 118 vetores
-- indice_similaridade_texto_tabela.csv   -> tabela auxiliar (rat_numero,
-  categoria_final, garantia_procedente), mesma ordem de linhas dos vetores
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/indice_similaridade_texto.py
-"""
-
 from pathlib import Path
 
 import joblib
@@ -43,7 +23,7 @@ def carregar_dados() -> pd.DataFrame:
 
 
 def treinar_e_salvar(df: pd.DataFrame):
-    vectorizer = TfidfVectorizer(ngram_range=(1, 1))  # so unigramas, texto ja vem pre-processado (sem acento/stopword)
+    vectorizer = TfidfVectorizer(ngram_range=(1, 1))
     vetores = vectorizer.fit_transform(df["relato_preprocessado"])
 
     MODELOS_DIR.mkdir(parents=True, exist_ok=True)
@@ -66,8 +46,6 @@ def treinar_e_salvar(df: pd.DataFrame):
 
 
 def buscar_rats_parecidos_por_texto(texto_novo: str, k: int = 5) -> list[dict]:
-    """Dado um texto novo (queixa de cliente), retorna os `k` RATs mais
-    parecidos por relato_bruto: rat_numero, categoria_final, garantia_procedente."""
     vectorizer: TfidfVectorizer = joblib.load(VECTORIZER_PATH)
     indice: NearestNeighbors = joblib.load(INDICE_PATH)
     tabela = pd.read_csv(TABELA_PATH, dtype={"rat_numero": str})
@@ -90,10 +68,6 @@ def buscar_rats_parecidos_por_texto(texto_novo: str, k: int = 5) -> list[dict]:
 
 
 def validar_leave_one_out(df: pd.DataFrame, vetores) -> None:
-    """Para cada RAT com categoria_final conhecida (exclui 'Não identificada'
-    da AVALIAÇÃO, mas os mantém no espaço de busca como possiveis vizinhos),
-    acha o vizinho mais proximo por texto entre os OUTROS 117 RATs e compara
-    a categoria."""
     vetores = vetores.tocsr()
     n = vetores.shape[0]
 
@@ -107,9 +81,8 @@ def validar_leave_one_out(df: pd.DataFrame, vetores) -> None:
     y_pred = []
     for i in range(n):
         if categorias[i] == "Não identificada":
-            continue  # nao entra na avaliacao (mas continua no espaco de busca acima)
+            continue
 
-        # primeiro vizinho que nao seja o proprio RAT
         for dist, j in zip(distancias[i], indices_vizinhos[i]):
             if j != i:
                 vizinho_mais_proximo = j

@@ -1,42 +1,3 @@
-"""
-Categorizacao por tipo de falha dos RATs aceitos na triagem.
-
-Sugere uma categoria de falha do motor (Bobinagem, Rolamento, Rotor, Estator,
-Carcaça) para cada RAT a partir do relato, usando as palavras-chave de
-lexico_categorias.json. O relato e o mesmo de triagem_pdfs.py ("Defeito
-reclamado" ou, na falta dele, a analise); quando vem da analise, so a
-clausula "Evidencias:" e considerada, porque "Causas provaveis" e texto padrao.
-
-Cada RAT sai com:
-  - categorias_detectadas_originais: todas as categorias do motor que casaram ("|");
-  - categorias_detectadas: as mesmas, depois dos agrupamentos do lexico
-    (Estator e Bobinagem contam como "Bobinagem/Estator");
-  - categoria_unica: a categoria, "Múltiplas" se sobrou mais de uma, "Outra" ou
-    "Não identificada" se nenhuma casou;
-  - fora_de_escopo_bomba: "sim" (falha da bomba, nao do motor), "revisar"
-    (ambiguo) ou "não";
-  - categoria_sugerida: o rotulo final, que junta os dois acima
-    (fora_de_escopo_bomba / Ambígua / categoria_unica).
-
-Ordem de decisao:
-  (a) ha evidencia de motor (termo de evidencia_motor ou categoria do motor
-      detectada): vale a categoria do motor e os termos de bomba sao ignorados;
-  (b) nao ha, e ha termo de bomba: fora_de_escopo_bomba;
-  (c) nao ha, e o unico indicio e "rotor" na mesma frase que "motor": Ambígua;
-  (d) caso contrario: Outra / Não identificada.
-
-Trechos de orcamento (lista de pecas com preco) ficam fora da busca.
-
-Faz duas coisas:
-  1. Lote 1: categoriza os 200 RATs de dados/rats_brutos/ e lista as
-     divergencias em relacao a dados/manifest_categorias.csv (nao sobrescreve).
-  2. Lote 2: categoriza os RATs aceitos em dados/manifest_lote2.csv que nao
-     estao no lote 1 e grava dados/manifest_categorias_lote2.csv.
-
-Uso:
-    backend/.venv/Scripts/python.exe categorizar_rats.py
-"""
-
 import csv
 import json
 import random
@@ -44,7 +5,7 @@ import re
 import unicodedata
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 
 from triagem_lote2 import MANIFEST_PATH as MANIFEST_LOTE2_PATH
 from triagem_lote2 import PDFS_DIR as PDFS_LOTE2_DIR
@@ -62,17 +23,16 @@ NAO_IDENTIFICADA = "Não identificada"
 AMBIGUA = "Ambígua"
 FORA_DE_ESCOPO = "fora_de_escopo_bomba"
 
-TAMANHO_TRECHO = 200  # caracteres do trecho de evidencia gravado no manifest
+TAMANHO_TRECHO = 200
 AMOSTRAS_POR_GRUPO = 8
 GRUPOS_AMOSTRADOS = ("Rolamento", MULTIPLAS, FORA_DE_ESCOPO, AMBIGUA)
-SEMENTE_AMOSTRA = 20261012  # fixa, para a amostra ser reproduzivel
+SEMENTE_AMOSTRA = 20261012
 
 ORDEM_TABELA = (
     "Bobinagem/Estator", "Rolamento", "Rotor", "Carcaça", MULTIPLAS,
     "Outra", FORA_DE_ESCOPO, AMBIGUA, NAO_IDENTIFICADA,
 )
 
-# Um trecho de orcamento vai de uma virgula/ponto ao seguinte (virgula decimal nao separa).
 SEPARADOR_TRECHO = re.compile(r"(?<!\d),(?!\d)|[.;!?](?=\s|$)")
 SEPARADOR_FRASE = re.compile(r"[.;!?](?=\s|$)")
 
@@ -132,7 +92,6 @@ def _pedacos(texto: str, separador: re.Pattern) -> list[tuple[int, int]]:
 
 
 def apagar_orcamento(busca: str, marcador: re.Pattern) -> str:
-    """Troca por espacos os trechos de orcamento, preservando as posicoes do texto."""
     for inicio, fim in _pedacos(busca, SEPARADOR_TRECHO):
         if marcador.search(busca, inicio, fim):
             busca = busca[:inicio] + " " * (fim - inicio) + busca[fim:]
@@ -140,8 +99,6 @@ def apagar_orcamento(busca: str, marcador: re.Pattern) -> str:
 
 
 def _rotores(busca: str, regras: dict) -> tuple[list[re.Match], list[re.Match]]:
-    """Separa as mencoes a 'rotor' em (da bomba, ambiguas). Ambigua e a que esta na
-    mesma frase que 'motor': pode ser o rotor do motor ou o da bomba."""
     da_bomba, ambiguas = [], []
     for inicio, fim in _pedacos(busca, SEPARADOR_FRASE):
         achados = list(regras["rotor"].finditer(busca, inicio, fim))
@@ -171,12 +128,11 @@ def categorizar(relato: str, regras: dict, lexico_motores: dict) -> dict:
     else:
         categoria_unica = NAO_IDENTIFICADA
 
-    # --- escopo: motor x bomba ---
     m_evidencia = detectadas[0][1] if detectadas else regras["evidencia_motor"].search(busca)
 
     bomba = list(regras["bomba"].finditer(busca))
     ambiguos: list[re.Match] = []
-    if regras["categoria_rotor"] not in originais:  # sem induzido/barras/gaiola, "rotor" e o da bomba
+    if regras["categoria_rotor"] not in originais:
         rotores_bomba, ambiguos = _rotores(busca, regras)
         bomba += rotores_bomba
     bomba.sort(key=lambda m: m.start())
@@ -231,7 +187,6 @@ def rodar_lote1(regras: dict, lexico_motores: dict) -> list[dict]:
     for antiga in ler_csv(CATEGORIAS_LOTE1_PATH):
         nova = categorizar_pdf(PDFS_LOTE1_DIR / antiga["arquivo"], regras, lexico_motores)
         nova["rat_numero"] = antiga["rat_numero"]
-        # o manifest antigo nao conhece os agrupamentos; aplica para comparar na mesma base
         nova["categoria_antiga"] = regras["agrupamentos"].get(antiga["categoria_final"], antiga["categoria_final"])
         linhas.append(nova)
 
@@ -243,8 +198,6 @@ def rodar_lote1(regras: dict, lexico_motores: dict) -> list[dict]:
 
 
 def rats_novas_aceitas() -> list[dict]:
-    """RATs aceitas no lote 2 que nao estao no lote 1; se a mesma RAT aparece em
-    mais de um PDF, fica o primeiro em ordem de caminho."""
     rats_lote1 = {str(int(l["rat_numero"])) for l in ler_csv(MANIFEST_LOTE1_PATH) if l["rat_numero"]}
     vistas: set[str] = set()
     novas = []

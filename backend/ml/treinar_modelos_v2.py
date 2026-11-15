@@ -1,11 +1,3 @@
-"""Treina e salva os modelos de producao v2 (texto TF-IDF e foto CLIP) e valida a
-robustez da foto em tres variantes. Nao altera dataset_v2.csv nem outros scripts.
-
-Saidas: D:/diagnostico-motores-dados/modelos_v2/{texto_tfidf.joblib, foto_clip.joblib,
-metadata.json}, dados/modelos_v2/revisao_etiquetas.png e dados/relatorio_modelos_v2.md
-(tudo fora do git).
-"""
-
 import csv
 import importlib.metadata as md
 import json
@@ -73,9 +65,8 @@ def carregar_dataset(excluidas: set[str]):
     return todas, [r for r in todas if r["rat"] not in excluidas]
 
 
-# ---------------------------------------------------------------- TEXTO
 def texto(linhas: list[dict], excluidas: set[str], rel: dict) -> None:
-    from preparar_texto import preprocessar as original  # importa fitz; so para a prova
+    from preparar_texto import preprocessar as original
 
     relatos = [r["relato_bruto"] for r in linhas if r["relato_bruto"].strip()]
     rng = np.random.default_rng(0)
@@ -104,7 +95,6 @@ def texto(linhas: list[dict], excluidas: set[str], rel: dict) -> None:
     }
     joblib.dump(artefato, SAIDA / "texto_tfidf.joblib")
 
-    # sanidade: leave-one-out agrupado por RAT (1 documento por RAT => excluir o proprio)
     sim = (X @ X.T).toarray()
     np.fill_diagonal(sim, -np.inf)
     viz = np.argsort(-sim, axis=1)[:, :K]
@@ -121,7 +111,6 @@ def texto(linhas: list[dict], excluidas: set[str], rel: dict) -> None:
     }
 
 
-# ---------------------------------------------------------------- FOTO
 def marcar_etiquetas(caminhos: list[str]) -> dict[str, bool]:
     ocr = pd.read_csv(OCR, dtype=str, keep_default_na=False)
     bruto = dict(zip(ocr["caminho"], ocr["texto_bruto"]))
@@ -172,7 +161,6 @@ def grade_revisao(rats, caminhos, marcado, bruto):
 
 
 def construir(fotos: dict, mascara: np.ndarray) -> dict:
-    """Subconjunto de fotos com o atalho recalculado (n de fotos da RAT no subconjunto)."""
     rats = fotos["rat"][mascara]
     cont = defaultdict(int)
     for r in rats:
@@ -193,7 +181,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
     assert list(npz["caminhos"]) == list(ind["caminho"]), "clip.npz nao bate com indice.csv"
     feats = npz["features"].astype(np.float64)
 
-    # fora os casos de demo
     manter = ~ind["rat"].isin(excluidas).to_numpy()
     ind, feats = ind[manter].reset_index(drop=True), feats[manter]
     rel["fotos_legiveis_sem_demo"] = len(ind)
@@ -206,7 +193,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
         "atalho": np.array([[int(r), int(l), int(w), int(a), int(b), n] for r, l, w, a, b, n in zip(ind["rat"], ind["lote"], ind["largura"], ind["altura"], ind["bytes"], cont)], dtype=float),
     }
 
-    # etiquetas provaveis
     caminhos = list(fotos["caminho"])
     marcado, bruto, sem_ocr = marcar_etiquetas(caminhos)
     eh_et = np.array([marcado[c] for c in caminhos])
@@ -231,7 +217,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
     except Exception as e:  # noqa: BLE001
         falhas.append(f"revisao_etiquetas.png: {type(e).__name__}: {e}")
 
-    # quase duplicatas entre RATs diferentes (sobre as fotos sem etiqueta)
     nao_et = ~eh_et
     idx = np.where(nao_et)[0]
     xn = feats[idx] / np.linalg.norm(feats[idx], axis=1, keepdims=True)
@@ -248,7 +233,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
         "iii": nao_et & ~np.isin(fotos["rat"], list(rats_dup)),
     }
 
-    # validacao
     resultados = {}
     with Parallel(n_jobs=-1) as ex:
         for v, mv in mascaras.items():
@@ -265,7 +249,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
             rel.setdefault("variantes_n", {})[v] = {"fotos": int(mv.sum()), "rats": int(len(set(fotos["rat"][mv])))}
     rel["resultados"] = resultados
 
-    # probabilidade media por grupo (variante ii)
     grupos = {}
     for u in ("A", "B"):
         res = resultados.get(("ii", u, "tem_rolamento", "clip"))
@@ -278,7 +261,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
         grupos[u] = {k: (len(v), float(np.mean(v))) for k, v in g.items()}
     rel["grupos"] = grupos
 
-    # veredito
     ra, rb = resultados.get(("iii", "B", "tem_rolamento", "clip")), resultados.get(("iii", "B", "tem_rolamento", vf.ATALHO))
     if ra and rb and ra["dobras_validas"] and rb["dobras_validas"]:
         rel["veredito"] = {"auc": ra["auc_media"], "auc_atalho": rb["auc_media"], "valor": vf.veredito(ra["auc_media"], rb["auc_media"])}
@@ -286,7 +268,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
         rel["veredito"] = {"valor": "indeterminado", "auc": None, "auc_atalho": None}
         falhas.append("veredito: universo B da variante (iii) sem dobras válidas")
 
-    # treino final: variante (ii)
     mv = mascaras["ii"]
     fv = construir(fotos, mv)
     modelos = {}
@@ -307,7 +288,6 @@ def foto(linhas_todas, linhas, excluidas: set[str], rel: dict) -> None:
     }
 
 
-# ---------------------------------------------------------------- RELATORIO
 def fmt(m, d):
     return f"{m:.3f} ± {d:.3f}"
 
@@ -422,7 +402,6 @@ def main() -> None:
     (SAIDA / "metadata.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     escrever(rel, excl, n_excl_dataset, tempo, arquivos, ambiente)
 
-    # resumo para o terminal
     print(f"\nTempo total: {tempo:.0f} s | {ambiente}")
     print(json.dumps({k: rel[k] for k in ("texto", "etiquetas", "duplicatas", "variantes_n", "grupos", "veredito", "treino_foto") if k in rel}, ensure_ascii=False, indent=1, default=str))
     for (vv, u, k, tipo), r in sorted(res.items()):

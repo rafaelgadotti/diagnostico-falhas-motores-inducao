@@ -1,28 +1,9 @@
-"""
-Triagem do lote 2 de Laudos Tecnicos (RATs) da Famac Motobombas.
-
-Versao adaptada de triagem_pdfs.py para o lote completo, que fica fora do
-projeto (em D:) por causa do tamanho. Diferencas em relacao ao original:
-  - varre a pasta de entrada recursivamente (subpastas de ano/mes);
-  - compara o numero da RAT (nome x conteudo) como inteiro, ignorando zeros
-    a esquerda;
-  - reconhece "RAT" no nome do arquivo sem diferenciar maiusculas/minusculas,
-    incluindo as variacoes "RAT-e 123" e "RAT. 123";
-  - PDF corrompido/ilegivel vira uma linha com bucket ERRO no manifest, em
-    vez de abortar a execucao;
-  - a coluna "arquivo" guarda o caminho relativo a pasta de entrada;
-  - as fotos vao para uma pasta propria do lote 2, tambem em D:.
-
-Uso:
-    backend/.venv/Scripts/python.exe triagem_lote2.py
-"""
-
 import csv
 import re
 import time
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 
 from triagem_pdfs import (
     MIN_CHARS_TEXTO,
@@ -44,7 +25,6 @@ REGEX_RAT_NOME = re.compile(r"\bRAT(?:-e)?\.?\s*(\d{3,7})", re.IGNORECASE)
 
 
 def normalizar_rat(numero: str | None) -> str | None:
-    """'04353' e '4353' sao a mesma RAT."""
     return str(int(numero)) if numero is not None else None
 
 
@@ -89,8 +69,6 @@ def extrair_fotos(doc: fitz.Document, pasta_rat: Path, lexico: dict) -> int:
 
 
 def pasta_de_fotos(rat_numero: str, pastas_usadas: dict[str, int]) -> Path:
-    """Mais de um PDF pode trazer a mesma RAT; do segundo em diante a pasta
-    ganha sufixo (RAT_123__2) para nao sobrescrever as fotos do primeiro."""
     ordem = pastas_usadas.get(rat_numero, 0) + 1
     sufixo = "" if ordem == 1 else f"__{ordem}"
     return FOTOS_DIR / f"RAT_{rat_numero}{sufixo}"
@@ -127,7 +105,7 @@ def processar_pdf(caminho_pdf: Path, lexico: dict, pastas_usadas: dict[str, int]
         "pasta_fotos": pasta_fotos,
         "garantia_procedente": garantia,
         "motivo_bucket": motivo,
-        "_relato": relato,  # não vai pro manifest; util para inspecao manual
+        "_relato": relato,
     }
 
 
@@ -147,7 +125,7 @@ def main() -> None:
     inicio = time.perf_counter()
     lexico = carregar_lexico()
     FOTOS_DIR.mkdir(parents=True, exist_ok=True)
-    fitz.TOOLS.mupdf_display_errors(False)  # os erros ja vao para o manifest
+    fitz.TOOLS.mupdf_display_errors(False)
 
     arquivos = sorted(p for p in PDFS_DIR.rglob("*") if p.is_file())
     pdfs = [p for p in arquivos if p.suffix.lower() == ".pdf"]

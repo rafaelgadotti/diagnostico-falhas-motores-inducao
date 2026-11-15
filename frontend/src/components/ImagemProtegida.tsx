@@ -5,15 +5,13 @@ import { cn } from "@/lib/utils"
 
 type Estado = { caminho: string; url: string | null; falhou: boolean }
 
-// /uploads exige token e um <img src> não envia o cabeçalho Authorization: busca com
-// apiFetch, mostra por URL de blob e libera o blob ao desmontar ou trocar de imagem.
 export function ImagemProtegida({
   caminho,
   alt,
   className,
   fallback,
 }: {
-  caminho: string // caminho_arquivo da evidência, ex.: "uploads/4/abc.jpg"
+  caminho: string
   alt: string
   className?: string
   fallback: ReactNode
@@ -42,7 +40,6 @@ export function ImagemProtegida({
     }
   }, [caminho])
 
-  // Ignora o resultado de uma imagem anterior enquanto a nova carrega.
   const atual = estado.caminho === caminho ? estado : null
 
   if (atual?.falhou) return <>{fallback}</>

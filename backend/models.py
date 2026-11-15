@@ -70,7 +70,6 @@ class Usuario(Base):
 class Motor(Base):
     __tablename__ = "motores"
     __table_args__ = (
-        # Linhas com um dos dois nulos (motores antigos) não conflitam no Postgres.
         UniqueConstraint(
             "codigo_produto_famac",
             "numero_op",
@@ -79,10 +78,8 @@ class Motor(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # Identificação atual: código da bomba (NNNN.NNNN) + número da OP.
     codigo_produto_famac: Mapped[str | None] = mapped_column(String(9), nullable=True)
     numero_op: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    # Campos legados: nullable porque deixaram de ser obrigatórios.
     numero_serie: Mapped[str | None] = mapped_column(
         String(80), unique=True, nullable=True
     )
@@ -99,13 +96,11 @@ class Motor(Base):
 
 
 def _igual_a_data_abertura(contexto):
-    """Default de atualizada_em: a própria data_abertura da linha que está sendo inserida."""
     return contexto.get_current_parameters()["data_abertura"]
 
 
 class Ocorrencia(Base):
     __tablename__ = "ocorrencias"
-    # Sem unicidade: o mesmo número de RAT pode aparecer em mais de uma ocorrência.
     __table_args__ = (Index("ix_ocorrencias_numero_rat", "numero_rat"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -161,8 +156,6 @@ class PreDiagnostico(Base):
     tipo_falha: Mapped["TipoFalha"] = relationship()
 
 
-# Tipos de falha ADICIONAIS do laudo (o principal fica em laudos.tipo_falha_confirmado_id).
-# Uma motobomba pode ter mais de uma falha, ex.: Bobinagem/Estator + Rolamento.
 laudo_tipos_adicionais = Table(
     "laudo_tipos_adicionais",
     Base.metadata,
@@ -194,7 +187,6 @@ class Laudo(Base):
 
     @property
     def tipos_falha(self) -> list["TipoFalha"]:
-        """Principal primeiro, depois os adicionais."""
         return [self.tipo_falha_confirmado, *self.tipos_adicionais]
 
 
@@ -214,7 +206,6 @@ class LogAuditoria(Base):
     __tablename__ = "logs_auditoria"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # Nulo quando a ocorrência foi excluída (os logs antigos sobrevivem: ondelete SET NULL).
     ocorrencia_id: Mapped[int | None] = mapped_column(
         ForeignKey(
             "ocorrencias.id",

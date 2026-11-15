@@ -1,17 +1,3 @@
-"""Levantamento (SOMENTE LEITURA) dos textos de conclusão dos laudos reais, para montar o
-texto-base do laudo em PDF. Lê os PDFs e os manifests; grava só dados/texto_base_candidatos.md.
-
-Universo: todas as RATs dos dois manifests de categorias (lote 1: manifest_categorias.csv;
-lote 2: manifest_categorias_lote2.csv), com a categoria sugerida por categorizar_rats.py
-(coluna categoria_sugerida; Bobinagem/Estator agrupa "Bobinagem" e "Estator").
-
-Nomes de pessoas/empresas, CNPJ, telefones, e-mails, endereços, datas e valores são mascarados
-([NOME], [EMPRESA], [CNPJ], [TELEFONE], [EMAIL], [ENDERECO], [DATA], [VALOR]) antes de qualquer
-texto ir para o relatório.
-
-Uso (de backend/): .venv/Scripts/python.exe -X utf8 ml/levantar_textos_laudo.py
-"""
-
 import csv
 import random
 import re
@@ -38,7 +24,6 @@ def sem_acento(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
 
 
-# ------------------------------------------------------------------ leitura
 def universo() -> list[dict]:
     linhas = []
     for manifest, pasta, lote in ((LOTE1, PDFS1, 1), (LOTE2, PDFS2, 2)):
@@ -57,13 +42,11 @@ LINHA_TIMBRE = re.compile(
 def ler_linhas(pdf: Path) -> list[str]:
     with pymupdf.open(pdf) as doc:
         bruto = "\n".join(p.get_text() for p in doc)
-    bruto = re.sub(r"-[ \t]*\n[ \t]*(?=[a-zà-ú])", "", bruto)  # hifenização de fim de linha
+    bruto = re.sub(r"-[ \t]*\n[ \t]*(?=[a-zà-ú])", "", bruto)
     return [l.strip() for l in bruto.splitlines() if l.strip() and not LINHA_TIMBRE.match(l.strip())]
 
 
-# ------------------------------------------------------------------ seções
 def entidades_do_cabecalho(linhas: list[str]) -> dict[str, list[str]]:
-    """Valores pessoais do cabeçalho (só para mascarar o que vazar nas conclusões)."""
     achados = {"[EMPRESA]": [], "[NOME]": [], "[CIDADE]": []}
     rotulos = {r"raz[aã]o social": "[EMPRESA]", r"nome": "[NOME]", r"munic[ií]pio": "[CIDADE]", r"analista": "[NOME]"}
     for i, l in enumerate(linhas):
@@ -87,8 +70,7 @@ def secao(texto: str, inicio: str, fim: str) -> str | None:
 
 def conclusao_e_evidencias(linhas: list[str]) -> tuple[str | None, str | None]:
     texto = "\n".join(linhas)
-    texto_sa = texto  # as buscas usam [aã]/[êe] para tolerar acentos
-    # a ÚLTIMA ocorrência de "Conclusão:" (a primeira pode estar numa frase da análise)
+    texto_sa = texto
     posicoes = [m.start() for m in re.finditer(r"(?:^|\n)\s*Conclus[aã]o\s*:", texto_sa, re.I)]
     conclusao = None
     if posicoes:
@@ -97,7 +79,6 @@ def conclusao_e_evidencias(linhas: list[str]) -> tuple[str | None, str | None]:
     return conclusao, evid
 
 
-# ------------------------------------------------------------------ máscara
 RX = [
     (re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"), "[EMAIL]"),
     (re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b"), "[CNPJ]"),
@@ -117,7 +98,6 @@ def mascarar(texto: str, entidades: dict[str, list[str]]) -> str:
             texto = re.sub(re.escape(v), tag, texto, flags=re.I)
     for rx, tag in RX:
         texto = rx.sub(tag, texto)
-    # sobra de palavras TODAS EM MAIÚSCULAS (≥4 letras) que não são siglas conhecidas: pode ser nome
     def _maius(m):
         return m.group(0) if m.group(0) in PERMITIDAS_MAIUSCULAS else "[NOME]"
     return re.sub(r"\b[A-ZÀ-Ú]{4,}\b", _maius, texto)
@@ -128,7 +108,6 @@ def normalizar(texto: str) -> list[str]:
     return re.findall(r"\[[a-z]+\]|[a-zà-ú]+", t)
 
 
-# ------------------------------------------------------------------ agrupamento
 def jaccard(a: set, b: set) -> float:
     if not a or not b:
         return 0.0
@@ -140,7 +119,6 @@ def shingles(tokens: list[str], n: int = 3) -> set:
 
 
 def agrupar(itens: list[dict]) -> list[list[dict]]:
-    """itens: dicts com 'tokens'. Une: texto idêntico; mesmos 8 primeiros e 8 últimos termos; shingles >= 0,9."""
     n = len(itens)
     pai = list(range(n))
 
@@ -180,13 +158,11 @@ def agrupar(itens: list[dict]) -> list[list[dict]]:
 
 
 def representante(grupo: list[dict]) -> str:
-    """Texto (mascarado, com caixa original) mais comum do grupo."""
     c = Counter(" ".join(it["tokens"]) for it in grupo)
     mais = c.most_common(1)[0][0]
     return next(it["mascarado"] for it in grupo if " ".join(it["tokens"]) == mais)
 
 
-# ------------------------------------------------------------------ estrutura
 ROTULO = re.compile(r"^([A-Za-zÀ-ú][A-Za-zÀ-ú /º.\-]{1,44}?)\s*:\s*(?:\S.*)?$")
 TITULOS = [
     ("LAUDO TÉCNICO", r"^laudo t[eé]cnico$"),
@@ -216,7 +192,6 @@ SECOES = [
 
 
 def rotulos_em_ordem(linhas: list[str]) -> dict[str, list[str]]:
-    """Rótulos (sem valores), em ordem, separados em cabeçalho / corpo / rodapé."""
     partes = {"cabecalho": [], "corpo": [], "rodape": []}
     zona = "cabecalho"
     vistos = set()
@@ -272,14 +247,12 @@ def main() -> None:
          "([NOME], [EMPRESA], [CNPJ], [TELEFONE], [EMAIL], [ENDERECO], [DATA], [VALOR]). Toda palavra em maiúsculas com 4 ou mais "
          "letras que não seja sigla conhecida também foi mascarada, por precaução (pode ter escondido termos técnicos em caixa alta).", ""]
 
-    # universo
     L += ["## Universo", "", f"{len(docs)} laudos lidos (lote 1: {sum(d['lote'] == 1 for d in docs)}, lote 2: {sum(d['lote'] == 2 for d in docs)}); "
           f"falhas de leitura: {len(falhas)}.", "", "| Categoria (regras de categorizar_rats.py) | RATs | com Conclusão | com Evidências |", "|---|---|---|---|"]
     for cat, ds in sorted(por_cat.items(), key=lambda kv: -len(kv[1])):
         L.append(f"| {cat} | {len(ds)} | {sum('conclusao' in d for d in ds)} | {sum('evidencias' in d for d in ds)} |")
     L.append("")
 
-    # 1. estrutura
     L += ["## 1. Estrutura dos laudos", "", "### Seções e rótulos em 5 laudos por categoria (só rótulos, na ordem em que aparecem)", ""]
     rng = random.Random(0)
     for cat in CATEGORIAS:
@@ -312,7 +285,6 @@ def main() -> None:
             L.append(f"| {rot} | {n} | {100 * n / len(docs):.1f}% |")
     L.append("")
 
-    # 2 e 3. conclusões por categoria
     L += ["## 2 e 3. Conclusões mais frequentes por categoria", "",
           "Grupos: textos idênticos, ou com os mesmos 8 primeiros e 8 últimos termos, ou com similaridade de shingles (3 palavras) ≥ 0,9. "
           "Os percentuais são sobre as RATs da categoria."]
@@ -338,7 +310,6 @@ def main() -> None:
                       "   > " + representante(g)]
             L.append("")
 
-    # 4. frase de garantia
     L += ["## 4. Frase de garantia que fecha a conclusão e o texto que vem depois", "",
           "A frase de fechamento é a ÚLTIMA frase da conclusão que contém \"garantia\" (se nenhuma contiver, a última frase). "
           "O \"texto seguinte\" é o que vem depois dela dentro da conclusão."]
@@ -374,7 +345,6 @@ def main() -> None:
         bloco_garantia(cat, por_cat.get(cat, []))
 
 
-    # 5. seções opcionais (aparecem em poucos laudos)
     L += ["", "## 5. Seções opcionais (aparecem em poucos laudos)", ""]
     for rotulo, ini, fim in (
         ("Observação Técnica", r"Observa[cç][aã]o T[eé]cnica", r"Imagens\s*:|Conclus[aã]o"),

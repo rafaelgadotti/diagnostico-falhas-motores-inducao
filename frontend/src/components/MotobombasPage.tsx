@@ -32,7 +32,6 @@ export function MotobombasPage() {
   const [carga, setCarga] = useState<Carga>({ estado: "carregando" })
   const [tentativa, setTentativa] = useState(0)
 
-  // Mesma busca do Histórico: vai para o backend (q) depois de uma pausa na digitação.
   useEffect(() => {
     const t = setTimeout(() => setTermo(busca.trim()), ESPERA_BUSCA_MS)
     return () => clearTimeout(t)

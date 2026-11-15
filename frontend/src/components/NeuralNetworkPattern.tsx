@@ -39,15 +39,13 @@ for (let i = 0; i < nodes.length; i++) {
   }
 }
 
-// Fase e velocidade de deriva de cada ponto (fixas, para o desenho ser sempre o mesmo).
 const deriva = nodes.map(() => ({ fase: aleatorio() * Math.PI * 2, vel: 0.15 + aleatorio() * 0.25 }))
 
 const opacidadeBase = (d: number) => Math.max(0, 1 - d / MAX_DIST) * 0.35
 
-// Interação com o mouse (unidades do viewBox 800x800).
-const RAIO_MOUSE = 170 // até onde o cursor atrai e acende
-const ATRACAO = 0.045 // força de atração em direção ao cursor
-const MOLA = 0.02 // força que traz o ponto de volta para casa
+const RAIO_MOUSE = 170
+const ATRACAO = 0.045
+const MOLA = 0.02
 const AMORTECIMENTO = 0.86
 const AMPLITUDE_DERIVA = 7
 
@@ -55,11 +53,6 @@ interface NeuralNetworkPatternProps {
   className?: string
 }
 
-/**
- * Rede de pontos do fundo do login. Os pontos derivam devagar; perto do cursor são puxados de
- * leve e as ligações acendem. O SVG não recebe eventos (pointer-events-none): o movimento do mouse
- * é lido no elemento pai. Com "reduzir movimento" ativado no sistema, a rede fica parada.
- */
 export function NeuralNetworkPattern({ className }: NeuralNetworkPatternProps) {
   const svgRef = useRef<SVGSVGElement>(null)
 
@@ -91,7 +84,6 @@ export function NeuralNetworkPattern({ className }: NeuralNetworkPatternProps) {
         const n = nodes[i]
         const p = pos[i]
         const { fase, vel } = deriva[i]
-        // "Casa" do ponto, com uma deriva lenta em volta da posição original.
         const cx = n.x + Math.cos(s * vel + fase) * AMPLITUDE_DERIVA
         const cy = n.y + Math.sin(s * vel * 1.3 + fase) * AMPLITUDE_DERIVA
         p.vx += (cx - p.x) * MOLA

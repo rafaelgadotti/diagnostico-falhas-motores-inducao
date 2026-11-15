@@ -1,8 +1,3 @@
-"""POST /ocorrencias/{id}/pre-diagnostico: a análise não pode ser refeita depois do laudo.
-
-A inferência é trocada por funções falsas (os testes nunca carregam os modelos de IA).
-"""
-
 import pytest
 from sqlalchemy import select
 
@@ -15,7 +10,6 @@ CORPO_LAUDO = {"garantia_procedente": False, "desfecho": "devolucao"}
 
 @pytest.fixture()
 def ia_falsa(monkeypatch):
-    """Inferência falsa e determinística; `chamadas` conta quantas análises rodaram."""
     chamadas = []
     scores = {"bobinagem_estator": 0.9, "rolamento": 0.1}
 
@@ -44,7 +38,7 @@ def test_analise_em_ocorrencia_aberta_funciona(client, db, nova_ocorrencia, h_an
     r = client.post(f"/ocorrencias/{o.id}/pre-diagnostico", headers=h_analista)
     assert r.status_code == 200
     assert ia_falsa == ["texto"]
-    assert len(_linhas_ia(db, o.id)) == 2  # só a fonte texto (2 rótulos), sem sugestão
+    assert len(_linhas_ia(db, o.id)) == 2
 
 
 @pytest.mark.parametrize("procedente", [False, True])
@@ -57,7 +51,7 @@ def test_analise_depois_do_laudo_da_409(client, db, nova_ocorrencia, h_analista,
     r = client.post(f"/ocorrencias/{o.id}/pre-diagnostico", headers=h_analista)
     assert r.status_code == 409
     assert "já tem laudo" in r.json()["detail"]
-    assert ia_falsa == []  # recusa antes de rodar a inferência
+    assert ia_falsa == []
     assert len(_linhas_ia(db, o.id)) == antes
 
 
@@ -70,7 +64,6 @@ def test_analise_em_ocorrencia_concluida_da_409(client, nova_ocorrencia, h_anali
 def test_laudo_emitido_durante_a_inferencia_nao_e_sobrescrito(
     client, db, nova_ocorrencia, h_analista, tipos, monkeypatch
 ):
-    """Simula a carga lenta dos modelos: o laudo é emitido enquanto a análise roda."""
     o = nova_ocorrencia()
     corpo = {**CORPO_LAUDO, "tipo_falha_id": tipos["Rolamento"].id}
 
@@ -93,7 +86,6 @@ def test_laudo_emitido_durante_a_inferencia_nao_e_sobrescrito(
 
 @pytest.fixture()
 def ia_dois_tipos(monkeypatch):
-    """Relato e fotos indicam os DOIS tipos (Rolamento um pouco mais forte)."""
     texto = {"bobinagem_estator": 0.6, "rolamento": 0.8}
     foto = {"bobinagem_estator": 0.7, "rolamento": 0.9}
     monkeypatch.setattr(
@@ -115,8 +107,7 @@ def test_ia_sugere_os_dois_tipos_quando_ambos_sao_indicados(client, nova_ocorren
     assert r.status_code == 200, r.text
     j = r.json()
     assert [s["nome"] for s in j["sugestoes"]] == ["Rolamento", "Bobinagem/Estator"]
-    assert j["sugestao"]["nome"] == "Rolamento"  # principal = maior confiança
-    # O GET devolve o mesmo, na mesma ordem.
+    assert j["sugestao"]["nome"] == "Rolamento"
     g = client.get(f"/ocorrencias/{o.id}/pre-diagnostico", headers=h_analista).json()
     assert [s["nome"] for s in g["sugestoes"]] == ["Rolamento", "Bobinagem/Estator"]
 
@@ -142,7 +133,6 @@ def test_rodar_a_ia_nao_muda_quem_aguarda_informacao(client, db, nova_ocorrencia
 
 
 def test_ia_indisponivel_nao_devolve_caminho_interno(client, nova_ocorrencia, h_analista, tipos, monkeypatch):
-    """503 com mensagem genérica: o detalhe (com pastas do servidor) fica só no log."""
 
     def falha(_relato):
         raise main.inferencia.ModelosIndisponiveis(r"Arquivos de modelo ausentes em D:\pasta\modelos: x.joblib.")

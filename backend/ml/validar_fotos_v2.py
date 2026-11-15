@@ -1,31 +1,3 @@
-"""
-Valida se as caracteristicas de imagem (modelos congelados, extraidas por
-extrair_features_v2.py) separam Rolamento e Bobinagem/Estator melhor que o
-acaso e melhor que um atalho sem imagem. Nao salva modelo nenhum.
-
-- Rotulos por RAT (tem_bobinagem_estator, tem_rolamento); cada foto herda os
-  rotulos da sua RAT.
-- Classificador: padronizacao + LogisticRegression(class_weight="balanced").
-  C = 0.1 e o resultado principal; C = 0.01 e C = 1 entram so como
-  sensibilidade. O C nao e escolhido olhando o resultado.
-- Validacao: StratifiedGroupKFold(5), grupos = RAT, estratificado por
-  tem_rolamento, repetida com 3 sementes fixas. A previsao e por foto; a
-  avaliacao e por RAT, pela media das probabilidades das fotos.
-- Universos: (A) dataset inteiro; (B) so RATs do lote 2, com a validacao
-  feita so dentro do lote 2.
-- Controle de atalho: o mesmo classificador, sem imagem, so com lote, faixa
-  do numero da RAT (quintis), largura, altura, bytes e numero de fotos da RAT.
-- Veredito por modelo, com regra fixa sobre a AUC media de tem_rolamento no
-  universo B com C = 0.1 (ver funcao veredito).
-
-Saidas (em dados/, fora do git):
-  - relatorio_fotos_v2.md
-  - previsoes_fotos_v2.csv (previsao por RAT, C = 0.1, media entre sementes)
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/validar_fotos_v2.py
-"""
-
 import csv
 import json
 import time
@@ -67,13 +39,11 @@ LIMIAR = 0.5
 MAX_ITER = 2000
 N_QUINTIS = 5
 
-# regra fixa do veredito (AUC de tem_rolamento, universo B, C principal)
 ROTULO_VEREDITO, UNIVERSO_VEREDITO = "tem_rolamento", "B"
 AUC_SEM_SINAL = 0.60
 AUC_AUXILIAR = 0.75
 GANHO_AUXILIAR = 0.10
 
-# colunas da matriz do atalho: numero da RAT (vira quintis) + as demais (padronizadas)
 COLUNAS_ATALHO = ("rat_numero", "lote", "largura", "altura", "bytes", "n_fotos")
 
 
@@ -86,7 +56,6 @@ def veredito(auc_modelo: float, auc_atalho: float) -> str:
 
 
 def carregar_fotos() -> dict:
-    """Uma linha por foto legivel, com os rotulos e os metadados da sua RAT."""
     with open(DATASET_PATH, "r", encoding="utf-8", newline="") as f:
         rats = {l["rat"]: l for l in csv.DictReader(f)}
     with open(INDICE_PATH, "r", encoding="utf-8", newline="") as f:
@@ -126,7 +95,6 @@ def montar_classificador(tipo: str, c: float):
     if tipo != ATALHO:
         return make_pipeline(StandardScaler(), regressao)
     colunas = ColumnTransformer([
-        # quintis calculados so na dobra de treino
         ("quintis", KBinsDiscretizer(n_bins=N_QUINTIS, encode="onehot-dense", strategy="quantile", subsample=None), [0]),
         ("numericas", StandardScaler(), list(range(1, len(COLUNAS_ATALHO)))),
     ])
@@ -136,7 +104,7 @@ def montar_classificador(tipo: str, c: float):
 def rodar_dobra(tipo: str, c: float, x: np.ndarray, y: np.ndarray, treino: np.ndarray, teste: np.ndarray) -> tuple[np.ndarray, bool]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        warnings.simplefilter("ignore", UserWarning)   # quintis repetidos no KBinsDiscretizer
+        warnings.simplefilter("ignore", UserWarning)
         warnings.simplefilter("ignore", FutureWarning)
         modelo = montar_classificador(tipo, c).fit(x[treino], y[treino])
     convergiu = bool(modelo[-1].n_iter_[0] < MAX_ITER)
@@ -149,7 +117,6 @@ def por_rat(rats: np.ndarray, valores: np.ndarray) -> tuple[np.ndarray, np.ndarr
 
 
 def avaliar(tipo: str, x: np.ndarray, fotos: dict, mascara: np.ndarray, rotulo: str, c: float, executor: Parallel) -> dict:
-    """Validacao cruzada repetida de um (modelo, universo, rotulo, C), avaliada por RAT."""
     x, rats = x[mascara], fotos["rat"][mascara]
     y = fotos["y"][rotulo][mascara]
     estrato = fotos["y"]["tem_rolamento"][mascara]
@@ -162,7 +129,7 @@ def avaliar(tipo: str, x: np.ndarray, fotos: dict, mascara: np.ndarray, rotulo: 
     saidas = executor(delayed(rodar_dobra)(tipo, c, x, y, treino, teste) for _, treino, teste in divisoes)
 
     aucs, aps = [], []
-    confusao = np.zeros((2, 2), dtype=int)  # [real, previsto], somada sobre dobras e sementes
+    confusao = np.zeros((2, 2), dtype=int)
     probabilidades: dict[str, list[float]] = defaultdict(list)
     reais: dict[str, int] = {}
     for (_, _, teste), (prob_fotos, _) in zip(divisoes, saidas):

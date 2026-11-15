@@ -6,7 +6,6 @@ def arquivo(uploads):
     pasta = uploads / "7"
     pasta.mkdir()
     (pasta / "foto.jpg").write_bytes(b"conteudo-ficticio")
-    # Um arquivo FORA de uploads/, que nunca pode ser servido.
     (uploads.parent / "segredo.txt").write_text("nao pode vazar")
     return "uploads/7/foto.jpg"
 
@@ -22,7 +21,7 @@ def test_com_token_da_200(client, arquivo, h_tecnico):
 
 def test_inexistente_da_404(client, arquivo, h_analista):
     assert client.get("/uploads/7/nao-existe.jpg", headers=h_analista).status_code == 404
-    assert client.get("/uploads/7", headers=h_analista).status_code == 404  # pasta não é arquivo
+    assert client.get("/uploads/7", headers=h_analista).status_code == 404
 
 
 @pytest.mark.parametrize(

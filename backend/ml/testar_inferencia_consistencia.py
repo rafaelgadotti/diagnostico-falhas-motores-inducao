@@ -1,8 +1,3 @@
-"""Compara os vetores CLIP gerados por ml.inferencia com os salvos em features_v2/clip.npz
-(10 fotos de treino, sorteio com semente fixa; fora as de etiqueta e as dos casos de demo).
-Rodar de dentro de backend/: python -m ml.testar_inferencia_consistencia
-"""
-
 import csv
 import subprocess
 import time

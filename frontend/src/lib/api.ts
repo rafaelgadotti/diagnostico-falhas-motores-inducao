@@ -1,6 +1,5 @@
 import { carregarAuth, limparAuth } from "./auth"
 
-// Endereço da API: VITE_API_URL em frontend/.env (lido ao iniciar o `npm run dev` ou no `npm run build`).
 const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "")
 
 export type StatusOcorrencia =
@@ -74,10 +73,6 @@ export type Desfecho =
   | "cortesia"
   | "outro"
 
-// Sem sessão válida, a única saída é voltar ao login: limpa a sessão e recarrega
-// para o App.tsx renderizar a LoginPage. A promise nunca resolve, para a tela
-// não piscar a mensagem de erro enquanto o reload acontece.
-// A trava evita reloads repetidos quando várias chamadas em paralelo recebem 401.
 let encerrandoSessao = false
 
 function encerrarSessao(): Promise<never> {
@@ -90,11 +85,9 @@ function encerrarSessao(): Promise<never> {
 }
 
 export async function apiFetch(path: string, options?: RequestInit): Promise<Response> {
-  // carregarAuth() já trata token ausente ou expirado (e limpa o storage).
   const auth = carregarAuth()
   if (!auth) return encerrarSessao()
 
-  // Headers normaliza objeto, array ou instância de Headers vindos em options.
   const headers = new Headers(options?.headers)
   headers.set("Authorization", `Bearer ${auth.access_token}`)
 
@@ -103,7 +96,6 @@ export async function apiFetch(path: string, options?: RequestInit): Promise<Res
   return response
 }
 
-// Erro de resposta da API, com o corpo já lido (detail pode ser string ou objeto).
 export class ApiError extends Error {
   status: number
   detail: unknown
@@ -131,7 +123,6 @@ export interface MotorNovo {
   potencia_cv?: number | null
 }
 
-// Devolve null quando não existe motobomba com esse par código + OP (404).
 export async function buscarMotor(
   codigoProdutoFamac: string,
   numeroOp: string
@@ -155,7 +146,6 @@ export interface OcorrenciaResumo {
   tem_laudo: boolean
 }
 
-// Motobomba = CÓDIGO (a OP identifica cada unidade fabricada); contagens somam todas as OPs.
 export interface MotobombaResumo {
   codigo_produto_famac: string
   total_ops: number
@@ -164,7 +154,6 @@ export interface MotobombaResumo {
   ultima_ocorrencia_em: string | null
 }
 
-// Resposta do botão "Verificar motobomba".
 export interface VerificacaoMotobomba {
   codigo_produto_famac: string
   numero_op: string
@@ -190,13 +179,11 @@ export interface OcorrenciaDaMotobomba extends OcorrenciaResumo {
   numero_op: string | null
 }
 
-// Ocorrências de TODAS as OPs de um código (as mais recentes, até "limite").
 export interface MotobombaHistorico extends MotobombaResumo {
   limite: number
   ocorrencias: OcorrenciaDaMotobomba[]
 }
 
-// null = motobomba não encontrada: código sem cadastro (404) ou código em formato inválido (422).
 export async function buscarHistoricoMotobomba(codigo: string): Promise<MotobombaHistorico | null> {
   const response = await apiFetch(`/motores/codigo/${encodeURIComponent(codigo)}/ocorrencias`)
   if (response.status === 404 || response.status === 422) return null
@@ -211,7 +198,6 @@ export async function getMotobombas(q?: string, signal?: AbortSignal): Promise<M
   return response.json()
 }
 
-// 409 (duplicado) vem como ApiError com detail { campo, mensagem }.
 export async function criarMotor(dados: MotorNovo): Promise<Motor> {
   const response = await apiFetch("/motores", {
     method: "POST",
@@ -237,7 +223,6 @@ export async function criarOcorrencia(dados: {
   return response.json()
 }
 
-// Sem Content-Type manual: o navegador define o multipart com o boundary.
 export async function enviarEvidencia(
   ocorrenciaId: number,
   arquivo: File,
@@ -286,7 +271,6 @@ export interface Usuario {
   ativo: boolean
 }
 
-// Espelha SENHA_MINIMO em backend/schemas.py.
 export const SENHA_MINIMO = 8
 
 export async function getUsuarios(): Promise<Usuario[]> {
@@ -295,7 +279,6 @@ export async function getUsuarios(): Promise<Usuario[]> {
   return response.json()
 }
 
-// 409 (e-mail duplicado) vem como ApiError com detail { campo, mensagem }.
 export async function criarUsuario(dados: {
   nome: string
   email: string
@@ -347,9 +330,6 @@ export async function login(email: string, senha: string): Promise<TokenResponse
   return response.json()
 }
 
-
-// --- Painel do analista: IA, status, laudo e exclusão ---------------------------------
-
 export interface CasoParecido {
   rat: string
   bobinagem_estator: boolean
@@ -367,7 +347,6 @@ export interface FonteTexto {
   disponivel: boolean
   motivo: string | null
   scores: ScoresIA | null
-  // Só vêm logo após uma análise nova (não são gravados).
   casos_parecidos: CasoParecido[]
 }
 
@@ -389,14 +368,13 @@ export interface PreDiagnostico {
   gerado_em: string
   texto: FonteTexto
   foto: FonteFoto
-  // Principal (maior confiança); "sugestoes" traz todos, do mais para o menos confiante.
   sugestao: SugestaoIA | null
   sugestoes: SugestaoIA[]
   aviso: string
 }
 
 export interface LaudoNovo {
-  tipo_falha_id: number // principal
+  tipo_falha_id: number
   tipos_adicionais_ids?: number[]
   garantia_procedente: boolean
   desfecho: Desfecho
@@ -409,8 +387,8 @@ export interface Laudo {
   numero_laudo: string
   data_emissao: string
   analista: { id: number; nome: string }
-  tipo_falha: { id: number; nome: string } // principal
-  tipos_falha: { id: number; nome: string }[] // todos: principal primeiro
+  tipo_falha: { id: number; nome: string }
+  tipos_falha: { id: number; nome: string }[]
   garantia_procedente: boolean
   desfecho: Desfecho
   detalhes_desfecho: string | null
@@ -435,7 +413,6 @@ export async function getPreDiagnostico(id: number | string): Promise<PreDiagnos
   return response.json()
 }
 
-// Devolvem a ocorrência sem as evidências (OcorrenciaRead).
 export const assumirAnalise = (id: number | string) =>
   postVazio<Ocorrencia>(`/ocorrencias/${id}/assumir`)
 export const aguardarInformacao = (id: number | string) =>
@@ -497,7 +474,6 @@ export interface Dashboard {
     taxa_concordancia: number | null
   }
   total_motobombas: number
-  // As 5 com mais ocorrências, só entre as que têm 2 ou mais.
   motobombas_reincidentes: Omit<MotobombaResumo, "ultima_ocorrencia_em">[]
 }
 
@@ -507,7 +483,6 @@ export async function getDashboard(): Promise<Dashboard> {
   return response.json()
 }
 
-// Baixa um arquivo protegido por token (um <a href> não envia o cabeçalho Authorization).
 async function baixarArquivo(path: string, nomeArquivo: string): Promise<void> {
   const response = await apiFetch(path)
   if (!response.ok) throw await erroDaResposta(response)
@@ -520,7 +495,6 @@ async function baixarArquivo(path: string, nomeArquivo: string): Promise<void> {
     link.click()
     link.remove()
   } finally {
-    // Dá tempo ao navegador de iniciar o download antes de liberar o blob.
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
 }
@@ -536,7 +510,6 @@ export async function excluirOcorrencia(
   return response.json()
 }
 
-// Mensagem legível de um erro de chamada à API.
 export function mensagemDaApi(erro: unknown, padrao: string): string {
   if (erro instanceof ApiError) {
     const d = erro.detail

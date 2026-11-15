@@ -43,8 +43,6 @@ export const statusConfig: Record<
   },
 }
 
-// O backend grava datetime.utcnow() e serializa sem fuso; sem o "Z" o JS
-// interpretaria a data como horário local.
 export function parseDataUtc(iso: string): Date {
   return new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`)
 }
@@ -57,16 +55,11 @@ export function codigoOcorrencia(id: number): string {
   return `OC-${String(id).padStart(4, "0")}`
 }
 
-// "OC-0004 · RAT 12345" quando a ocorrência tem número de RAT; senão só o código.
 export function codigoComRat(o: { id: number; numero_rat: string | null }): string {
   const codigo = codigoOcorrencia(o.id)
   return o.numero_rat ? `${codigo} · RAT ${o.numero_rat}` : codigo
 }
 
-// Motores novos são identificados por código da bomba + OP; os antigos podem
-// ter só modelo/série. Todos esses campos podem ser null.
-// Principal: código da bomba (ou modelo, nos antigos). Secundário: "OP 123456"
-// ou, sem OP, a série. Nunca repete o texto principal.
 export function tituloMotor(m: Motor): string {
   return m.codigo_produto_famac || m.modelo || m.numero_serie || "Motobomba sem identificação"
 }
@@ -77,7 +70,6 @@ export function subtituloMotor(m: Motor): string {
   return "—"
 }
 
-// Selo de garantia (Histórico e tela do laudo).
 export const garantiaClasse = {
   procedente:
     "border-emerald-500 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300",

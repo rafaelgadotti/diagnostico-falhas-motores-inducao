@@ -1,9 +1,3 @@
-"""Relatorio do experimento de OCR da etiqueta (le resultados.csv; nao roda OCR).
-
-Gera dados/relatorio_ocr_etiqueta.md e as montagens em dados/ocr_amostra/.
-Uso (de dentro de backend/): python ml/ocr_etiqueta_relatorio.py
-"""
-
 import csv
 import random
 import re
@@ -37,8 +31,7 @@ def separar(valor: str) -> list[str]:
 
 
 def codigos_do_pdf(rat: str, lote: str, arquivos_manifest: dict[str, str]) -> set[str] | None:
-    """Codigos NNNN.NNNN no texto do PDF; None se o PDF nao existe/nao abre."""
-    import fitz  # pymupdf
+    import fitz
 
     base = BASE_PDF[lote]
     candidatos = []
@@ -73,7 +66,6 @@ def fonte(tamanho: int):
 
 
 def montagem(itens, destino: Path, titulo: str):
-    """itens: lista de dicts (caminho, rat, codigos, ops, rotacao). 4 colunas x 3 linhas."""
     LARG, ALT, FAIXA, COLS = 480, 360, 78, 4
     linhas = (len(itens) + COLS - 1) // COLS
     tela = Image.new("RGB", (COLS * LARG, 48 + linhas * (ALT + FAIXA)), (24, 24, 24))
@@ -107,14 +99,12 @@ def main():
     with open(RESULTADOS, encoding="utf-8", newline="") as f:
         linhas = list(csv.DictReader(f))
 
-    # a. fotos, falhas e tempo
     falhas = [l for l in linhas if l["erro"]]
     tempos = [float(l["tempo_s"]) for l in linhas if l["tempo_s"]]
     tempo_medio = sum(tempos) / len(tempos) if tempos else 0.0
     tempo_total = sum(tempos)
 
-    # b. fotos legiveis (codigo E OP na mesma foto)
-    def ok_foto(l):  # sem erro
+    def ok_foto(l):
         return not l["erro"]
 
     legiveis = [l for l in linhas if ok_foto(l) and l["codigos"] and l["ops"]]
@@ -126,7 +116,6 @@ def main():
     for l in linhas:
         por_rat[l["rat"]].append(l)
 
-    # c. por RAT (exclusivo): A = >=1 foto legivel; B = sem legivel, mas algum codigo; C = nenhum codigo
     cat_a, cat_b, cat_c, sem_foto_processada = [], [], [], []
     for rat in rats:
         fs = por_rat.get(rat, [])
@@ -139,13 +128,11 @@ def main():
             cat_b.append(rat)
         else:
             cat_c.append(rat)
-    # variante frouxa: codigo numa foto e OP em outra
     frouxo = [
         r for r in rats
         if any(l["codigos"] for l in por_rat.get(r, [])) and any(l["ops"] for l in por_rat.get(r, []))
     ]
 
-    # d. conflitos entre fotos da mesma RAT
     conflitos, conflitos_op = [], []
     codigos_por_rat: dict[str, set[str]] = {}
     for rat, fs in por_rat.items():
@@ -160,7 +147,6 @@ def main():
         if len(ops) > 1:
             conflitos_op.append((rat, sorted(ops)))
 
-    # e. verdade aproximada (texto do PDF)
     arquivos = {}
     for lote, caminho in MANIFESTS.items():
         arquivos[lote] = {}
@@ -180,7 +166,7 @@ def main():
             continue
         lidos = codigos_por_rat.get(rat, set())
         if not lidos:
-            continue  # OCR nao leu: nao entra na concordancia
+            continue
         comparaveis += 1
         if lidos & verdade:
             concordam += 1
@@ -188,7 +174,6 @@ def main():
             discordam.append((rat, sorted(lidos), sorted(verdade)))
     concordancia = (100.0 * concordam / comparaveis) if comparaveis else None
 
-    # f. veredito calculado
     total_rats = len(rats)
     pct = 100.0 * len(cat_a) / total_rats if total_rats else 0.0
     if pct >= 80 and concordancia is not None and concordancia >= 95:
@@ -201,7 +186,6 @@ def main():
     else:
         veredito, motivo = "não vale", ""
 
-    # g. montagens
     rng = random.Random(SEMENTE)
     amostra_ok = rng.sample(legiveis, min(12, len(legiveis)))
     metade = 6
@@ -211,7 +195,6 @@ def main():
     montagem(amostra_ruim, AMOSTRA / "montagem_leu_parcial_ou_nada.png",
              "OCR leu so um dos dois ou nenhum (12 sorteadas, semente 42)")
 
-    # --- relatorio
     def lista(itens, formato, limite=60):
         if not itens:
             return "_nenhum_\n"

@@ -1,13 +1,6 @@
-"""Pre-processamento de texto para a API (copia das funcoes puras de
-preparar_texto.py, sem importar fitz/pymupdf). Mantenha identico ao original:
-o vetorizador TF-IDF foi treinado sobre a saida de preprocessar()."""
-
 import re
 import unicodedata
 
-# lista manual de stopwords em portugues (artigos, preposicoes, conjuncoes,
-# pronomes e verbos auxiliares comuns) -- suficiente para relatos curtos
-# de defeito, sem precisar de nltk/download de corpus
 STOPWORDS_PT = {
     "a", "ao", "aos", "aquela", "aquelas", "aquele", "aqueles", "aquilo", "as",
     "até", "com", "como", "da", "das", "de", "dela", "delas", "dele", "deles",

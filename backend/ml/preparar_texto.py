@@ -1,29 +1,9 @@
-"""
-Etapa 5 (parte 1): extrai e pre-processa o relato_bruto (a queixa inicial,
-campo "Defeito reclamado") dos RATs em escopo para o TF-IDF/busca por texto.
-
-So usa os RATs com fora_de_escopo_bomba == "não" E que tem o campo
-"Defeito reclamado" preenchido (118 RATs). Os 79 RATs sem esse campo foram
-descartados nesta etapa (decisao tomada e confirmada na parte 1 da Etapa 5):
-o texto deles e o laudo tecnico do analista, nao a queixa do cliente, e
-misturar os dois geraria comparacao invalida.
-
-Pre-processamento: minusculas, remove acentos, remove stopwords em
-portugues (lista manual, sem adicionar nltk como dependencia nova).
-
-Saida: backend/ml/dados_texto.csv, uma linha por RAT (rat_numero,
-categoria_final, garantia_procedente, relato_bruto, relato_preprocessado).
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/preparar_texto.py
-"""
-
 import csv
 import re
 import unicodedata
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 
 RAIZ = Path(__file__).resolve().parents[2]
 RATS_DIR = RAIZ / "dados" / "rats_brutos"
@@ -33,9 +13,6 @@ SAIDA = Path(__file__).parent / "dados_texto.csv"
 DEFEITO_MARCADORES = ["Defeito reclamado:"]
 ANALISE_MARCADORES = ["Analise do Produto:", "Análise do Produto:"]
 
-# lista manual de stopwords em portugues (artigos, preposicoes, conjuncoes,
-# pronomes e verbos auxiliares comuns) -- suficiente para relatos curtos
-# de defeito, sem precisar de nltk/download de corpus
 STOPWORDS_PT = {
     "a", "ao", "aos", "aquela", "aquelas", "aquele", "aqueles", "aquilo", "as",
     "até", "com", "como", "da", "das", "de", "dela", "delas", "dele", "deles",
@@ -97,7 +74,7 @@ def main() -> None:
 
         relato_bruto = extrair_defeito_reclamado(texto)
         if relato_bruto is None:
-            continue  # sem "Defeito reclamado:" -> fora desta etapa (decisao da parte 1)
+            continue
 
         linhas.append({
             "rat_numero": rat["rat_numero"],

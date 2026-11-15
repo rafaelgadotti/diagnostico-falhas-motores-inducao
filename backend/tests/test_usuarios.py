@@ -70,7 +70,7 @@ def test_email_duplicado_da_409(client, h_admin):
 def test_desativado_nao_loga(client, h_admin):
     email = _email()
     criado = _criar(client, h_admin, email=email).json()
-    r = client.post("/login", json={"email": email.upper(), "senha": SENHA})  # e-mail sem diferenciar maiúsculas
+    r = client.post("/login", json={"email": email.upper(), "senha": SENHA})
     assert r.status_code == 200
     token = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert client.get("/ocorrencias", headers=token).status_code == 200
@@ -80,12 +80,9 @@ def test_desativado_nao_loga(client, h_admin):
 
     r = client.post("/login", json={"email": email, "senha": SENHA})
     assert r.status_code == 403 and "desativado" in r.json()["detail"].lower()
-    # Senha errada continua 401 (não revela que a conta existe e está desativada).
     assert client.post("/login", json={"email": email, "senha": "outra-senha-123"}).status_code == 401
-    # O token que já tinha deixa de valer.
     assert client.get("/ocorrencias", headers=token).status_code == 401
 
-    # Reativado, volta a entrar.
     assert client.patch(f"/usuarios/{criado['id']}", json={"ativo": True}, headers=h_admin).json()["ativo"] is True
     assert client.post("/login", json={"email": email, "senha": SENHA}).status_code == 200
 

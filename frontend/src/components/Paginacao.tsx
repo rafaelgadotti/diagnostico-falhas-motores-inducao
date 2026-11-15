@@ -2,7 +2,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-/** Números de página a mostrar, com "…" quando há muitas (ex.: 1 … 4 5 6 … 12). */
 function paginasVisiveis(atual: number, total: number): (number | "…")[] {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
   const meio = [atual - 1, atual, atual + 1].filter((p) => p > 1 && p < total)
@@ -32,7 +31,6 @@ export function Paginacao({
   inicio: number
   fim: number
   total: number
-  /** Ex.: "ocorrências", "laudos" */
   rotulo: string
   irPara: (p: number) => void
 }) {

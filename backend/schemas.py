@@ -26,7 +26,6 @@ _NUMERO_RAT = re.compile(r"\d{3,7}")
 
 
 def normalizar_codigo_produto(valor: str) -> str:
-    """Aceita 41211006 ou 4121.1006 e devolve 'NNNN.NNNN'; ValueError caso contrário."""
     achado = _CODIGO_BOMBA.fullmatch(str(valor).strip())
     if achado is None:
         raise ValueError(MSG_CODIGO_BOMBA)
@@ -34,7 +33,6 @@ def normalizar_codigo_produto(valor: str) -> str:
 
 
 def normalizar_numero_op(valor: str) -> str:
-    """Tira espaços das pontas e exige exatamente 6 dígitos; ValueError caso contrário."""
     limpo = str(valor).strip()
     if limpo != "" and re.fullmatch(r"[0-9]+", limpo) is None:
         raise ValueError(MSG_NUMERO_OP)
@@ -44,7 +42,6 @@ def normalizar_numero_op(valor: str) -> str:
 
 
 def normalizar_numero_rat(valor: str | None) -> str | None:
-    """Tira espaços das pontas; vazio vira None; exige 3 a 7 dígitos e remove zeros à esquerda."""
     if valor is None:
         return None
     limpo = str(valor).strip()
@@ -88,7 +85,6 @@ class MotorCreate(BaseModel):
     )
     @classmethod
     def _vazio_vira_none(cls, valor):
-        # "" violaria os unique no segundo motor sem o campo.
         if isinstance(valor, str):
             return valor.strip() or None
         return valor
@@ -101,7 +97,6 @@ class MotorCreate(BaseModel):
         return valor
 
 
-# Não herda de MotorCreate: motores antigos têm vários campos nulos no banco.
 class MotorRead(BaseModel):
     id: int
     codigo_produto_famac: str | None
@@ -154,14 +149,13 @@ class UsuarioCreate(BaseModel):
     def _valida_senha(cls, valor: str) -> str:
         if len(valor) < SENHA_MINIMO:
             raise ValueError(f"A senha precisa ter pelo menos {SENHA_MINIMO} caracteres.")
-        if len(valor.encode("utf-8")) > 72:  # limite do bcrypt
+        if len(valor.encode("utf-8")) > 72:
             raise ValueError("A senha aceita até 72 bytes.")
         return valor
 
     @field_validator("perfil")
     @classmethod
     def _valida_perfil(cls, valor: PerfilUsuario) -> PerfilUsuario:
-        # "tecnico" continua no enum do banco, mas não é mais usado para usuários novos.
         if valor not in (PerfilUsuario.admin, PerfilUsuario.analista):
             raise ValueError("Perfil deve ser admin ou analista.")
         return valor
@@ -252,7 +246,6 @@ AVISO_PRE_DIAGNOSTICO = (
 
 
 class CasoParecido(BaseModel):
-    # Nunca inclui o texto do relato.
     rat: str
     bobinagem_estator: bool
     rolamento: bool
@@ -270,7 +263,6 @@ class FonteTexto(BaseModel):
 class FonteFoto(BaseModel):
     disponivel: bool
     motivo: str | None = None
-    # No GET, o número de fotos não é gravado: vem null.
     n_fotos: int | None = None
     scores: dict[str, float] | None = None
 
@@ -286,9 +278,7 @@ class PreDiagnosticoResposta(BaseModel):
     gerado_em: datetime
     texto: FonteTexto
     foto: FonteFoto
-    # Principal (maior confiança). Mantido para compatibilidade; "sugestoes" traz todos.
     sugestao: SugestaoRead | None
-    # Todos os tipos sugeridos, do mais para o menos confiante (vazio = sem sugestão).
     sugestoes: list[SugestaoRead] = []
     aviso: str = AVISO_PRE_DIAGNOSTICO
 
@@ -311,11 +301,10 @@ MAX_TIPOS_ADICIONAIS = 3
 
 
 class LaudoCreate(BaseModel):
-    tipo_falha_id: int  # tipo principal
-    # Outros tipos de falha encontrados na mesma motobomba (opcional).
+    tipo_falha_id: int
     tipos_adicionais_ids: list[int] = []
     garantia_procedente: bool
-    desfecho: Desfecho  # a coluna laudos.desfecho é NOT NULL
+    desfecho: Desfecho
     detalhes_desfecho: str | None = None
 
     @field_validator("detalhes_desfecho")
@@ -358,14 +347,13 @@ class LaudoRead(BaseModel):
     numero_laudo: str
     data_emissao: datetime
     analista: UsuarioResumo
-    tipo_falha: TipoFalhaResumo  # principal
-    tipos_falha: list[TipoFalhaResumo]  # todos: principal primeiro, depois os adicionais
+    tipo_falha: TipoFalhaResumo
+    tipos_falha: list[TipoFalhaResumo]
     garantia_procedente: bool
     desfecho: Desfecho
     detalhes_desfecho: str | None
     arquivo_pdf: str | None
     gera_pdf: bool
-    # ia_nao_usada | ia_sem_sugestao | ia_concordou | ia_discordou (null no GET)
     ia: str | None = None
 
 
@@ -375,11 +363,10 @@ class LaudoHistoricoItem(BaseModel):
     ocorrencia_id: int
     codigo_produto_famac: str | None
     numero_op: str | None
-    tipo_falha: str  # todos os tipos, ex.: "Bobinagem/Estator + Rolamento"
+    tipo_falha: str
     garantia_procedente: bool
     desfecho: Desfecho
     analista: str
-    # Só improcedente tem PDF (gerado na emissão ou sob demanda no download).
     tem_pdf: bool
 
 
@@ -392,10 +379,10 @@ class MotobombaResumo(BaseModel):
     """Motobomba = CÓDIGO. Soma todas as OPs (unidades fabricadas) daquele código."""
 
     codigo_produto_famac: str
-    total_ops: int  # OPs distintas cadastradas para o código
-    total_ocorrencias: int  # somando todas as OPs
+    total_ops: int
+    total_ocorrencias: int
     total_laudos: int
-    ultima_ocorrencia_em: datetime | None  # data de abertura da ocorrência mais recente
+    ultima_ocorrencia_em: datetime | None
 
 
 class MotobombaRanking(BaseModel):
@@ -408,14 +395,14 @@ class MotobombaRanking(BaseModel):
 class VerificacaoMotobomba(BaseModel):
     """Resposta do botão "Verificar motobomba" (código + OP informados no cadastro)."""
 
-    codigo_produto_famac: str  # normalizado (NNNN.NNNN)
-    numero_op: str  # normalizada
-    par_existe: bool  # já existe a linha código + OP
-    codigo_existe: bool  # o código já existe, com qualquer OP
-    motor: MotorRead | None  # a linha do par, quando existe
+    codigo_produto_famac: str
+    numero_op: str
+    par_existe: bool
+    codigo_existe: bool
+    motor: MotorRead | None
     ocorrencias_do_par: int
-    ocorrencias_do_codigo: int  # todas as OPs do código
-    ops_do_codigo: int  # OPs distintas do código
+    ocorrencias_do_codigo: int
+    ops_do_codigo: int
 
 
 class OcorrenciaDaMotobomba(OcorrenciaResumo):
@@ -439,7 +426,6 @@ class ConcordanciaIA(BaseModel):
     ia_sem_sugestao: int
     ia_concordou: int
     ia_discordou: int
-    # concordou / (concordou + discordou); null quando o denominador é 0.
     taxa_concordancia: float | None
 
 
@@ -450,11 +436,10 @@ class DashboardResposta(BaseModel):
     dias_sem_atualizacao: int
     total_laudos: int
     laudos_por_tipo_falha: list[ContagemTipoFalha]
-    por_garantia: dict[str, int]  # {"procedente": n, "improcedente": n}
+    por_garantia: dict[str, int]
     por_desfecho: dict[Desfecho, int]
     ia: ConcordanciaIA
-    total_motobombas: int  # cadastradas com código e OP
-    # As 5 com mais ocorrências, só entre as que têm 2 ou mais.
+    total_motobombas: int
     motobombas_reincidentes: list[MotobombaRanking]
 
 

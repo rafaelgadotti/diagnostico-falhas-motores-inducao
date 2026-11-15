@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 
-// Confirmação por digitação do código da ocorrência (ex.: OC-0004). Só o admin chega aqui.
 export function ExcluirOcorrenciaDialog({
   codigo,
   aberto,

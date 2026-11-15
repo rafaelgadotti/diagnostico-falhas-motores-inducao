@@ -3,7 +3,6 @@ import { Info, TriangleAlert } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-// Caixa de aviso só com tokens do tema (vale nos temas claro e escuro).
 const classes = {
   erro: "border-destructive bg-destructive/10 text-destructive",
   info: "border-border bg-muted/40 text-foreground",

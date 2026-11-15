@@ -1,5 +1,3 @@
-"""O banco de desenvolvimento já tem dados: os testes comparam diferenças (antes/depois)."""
-
 from datetime import timedelta
 
 from sqlalchemy import delete
@@ -20,7 +18,6 @@ def _laudo(client, ocorrencia, tipo, headers, procedente=False, desfecho="devolu
 
 
 def _pre_diagnostico(db, ocorrencia, tipo_texto, sugerido=None):
-    """Linhas de pre_diagnosticos: só a fonte texto (sem sugestão) ou também a sugestão."""
     linhas = [(tipo_texto, "texto-tfidf-v2")] + ([(sugerido, "sugestao-v2")] if sugerido else [])
     for tipo, versao in linhas:
         db.add(models.PreDiagnostico(ocorrencia_id=ocorrencia.id, tipo_falha_id=tipo.id, confianca=0.5, modelo_versao=versao))
@@ -37,9 +34,9 @@ def test_dashboard_contagens(client, db, nova_ocorrencia, h_analista, h_tecnico,
 
     aberta_antiga = nova_ocorrencia()
     aberta_antiga.atualizada_em = agora_utc() - timedelta(days=10)
-    nova_ocorrencia(S.aguardando_info)  # recente: não conta como sem atualização
+    nova_ocorrencia(S.aguardando_info)
     concluida_antiga = nova_ocorrencia(S.concluida)
-    concluida_antiga.atualizada_em = agora_utc() - timedelta(days=10)  # concluída nunca conta
+    concluida_antiga.atualizada_em = agora_utc() - timedelta(days=10)
     db.flush()
 
     o_nao_usada, o_sem, o_conc, o_disc = (nova_ocorrencia() for _ in range(4))
@@ -64,7 +61,7 @@ def test_dashboard_contagens(client, db, nova_ocorrencia, h_analista, h_tecnico,
     assert delta("total_ocorrencias") == 7
     assert delta("por_status", "aberta") == 1
     assert delta("por_status", "aguardando_info") == 1
-    assert delta("por_status", "concluida") == 5  # 1 criada concluída + 4 com laudo
+    assert delta("por_status", "concluida") == 5
     assert delta("por_status", "em_analise") == 0
     assert delta("sem_atualizacao") == 1
     assert depois["dias_sem_atualizacao"] == 5
@@ -84,12 +81,11 @@ def test_dashboard_contagens(client, db, nova_ocorrencia, h_analista, h_tecnico,
 
 
 def test_dashboard_taxa_null_sem_comparaveis(client, db, nova_ocorrencia, h_analista, tipos):
-    # Apaga os logs de emissão só dentro da transação do teste (desfeita no fim, nada é gravado).
     db.execute(
         delete(models.LogAuditoria).where(models.LogAuditoria.acao.in_(("laudo_emitido", "decisao_registrada")))
     )
     db.flush()
-    _laudo(client, nova_ocorrencia(), tipos["Rolamento"], h_analista)  # IA não usada
+    _laudo(client, nova_ocorrencia(), tipos["Rolamento"], h_analista)
     ia = client.get("/dashboard", headers=h_analista).json()["ia"]
     assert ia == {
         "ia_nao_usada": 1,

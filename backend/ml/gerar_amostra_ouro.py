@@ -28,13 +28,13 @@ import random
 import sys
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ))  # categorizar_rats.py e triagem_*.py ficam na raiz do projeto
+sys.path.insert(0, str(RAIZ))
 
 from categorizar_rats import (  # noqa: E402
     CATEGORIAS_LOTE1_PATH,
@@ -75,7 +75,6 @@ INSTRUCOES = (
     "PDF ou as fotos."
 )
 
-# (nome da coluna, largura, lista de opcoes ou None)
 COLUNAS_VISIVEIS = (("rat", 9), ("relato_bruto", 50), ("constatacao", 80), ("caminho_pdf", 40), ("pasta_fotos", 40))
 COLUNAS_A_PREENCHER = (
     ("bobinagem_estator", 18, ("S", "N")),
@@ -86,7 +85,6 @@ COLUNAS_A_PREENCHER = (
 
 
 def carregar_candidatas(regras: dict, lexico_motores: dict) -> list[dict]:
-    """RATs aceitas dos dois lotes que tem relato_bruto, com o que as regras veem no relato."""
     pastas_lote2 = pastas_fotos_lote2()
     aceitas = [
         (str(int(l["rat_numero"])), 1, PDFS_LOTE1_DIR / l["arquivo"]) for l in ler_csv(CATEGORIAS_LOTE1_PATH)
@@ -121,7 +119,7 @@ def definir_estrato(candidata: dict, dataset: dict[str, dict]) -> str | None:
         return "E2"
     if not candidata["regras_no_relato"]["categorias_detectadas"]:
         return "E3"
-    return None  # as regras detectam Rotor ou Carcaça no relato: fora dos tres estratos
+    return None
 
 
 def sortear(candidatas: list[dict], dataset: dict[str, dict]) -> list[dict]:
@@ -137,7 +135,7 @@ def sortear(candidatas: list[dict], dataset: dict[str, dict]) -> list[dict]:
     for estrato, grupo in por_estrato.items():
         print(f"  {estrato}: {len(grupo)} candidatas, {min(TAMANHO_ESTRATO, len(grupo))} sorteadas")
         amostra += sorteio.sample(sorted(grupo, key=lambda c: int(c["rat"])), min(TAMANHO_ESTRATO, len(grupo)))
-    sorteio.shuffle(amostra)  # a ordem da planilha nao pode revelar o estrato
+    sorteio.shuffle(amostra)
     return amostra
 
 

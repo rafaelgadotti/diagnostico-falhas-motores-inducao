@@ -1,23 +1,10 @@
-"""Seleciona RATs candidatas a casos de demonstracao. SOMENTE LEITURA.
-
-Nao grava nada no banco nem altera dados existentes; so cria, em dados/:
-  - casos_demo_candidatos.csv
-  - casos_demo_excluir_do_treino.csv (so a coluna rat; criado vazio, nao sobrescreve)
-
-Reaproveita as regras de categorizar_rats.py e a montagem de montar_dataset_v2.py
-(importadas, nao alteradas). Os resultados do OCR vem de
-D:\\diagnostico-motores-dados\\ocr_etiqueta\\resultados.csv.
-
-Uso (de dentro de backend/): python ml/selecionar_casos_demo.py
-"""
-
 import csv
 import random
 import re
 import sys
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ))
@@ -67,7 +54,7 @@ RE_CLIENTE = re.compile(r"O cliente\s+(.{1,120}?)\s+alega")
 RE_OP_LABEL = re.compile(r"N[º°o.]?\s*da\s*OP\b[\s:.\-]*(\d{4,10})(?!\d)", re.IGNORECASE)
 RE_OP_GENERICO = re.compile(r"(?<![A-Za-z0-9])OP\s*[:.\-]?\s*(\d{4,10})(?!\d)", re.IGNORECASE)
 
-MARCADORES_HIPOTESE = None  # carregado no main
+MARCADORES_HIPOTESE = None
 
 
 def marcadores_hipotese() -> re.Pattern:
@@ -94,7 +81,6 @@ def analisar_pdf(rat: str, lote: int, caminho: Path, regras: dict, lexico: dict,
     res = categorizar(relato_extraido, regras, lexico)
     detectadas = set(filter(None, res["categorias_detectadas"].split("|")))
 
-    # frase hipotetica: se o rotulo muda ao descartar as frases com marcador de hipotese
     base = re.sub(r"\s+", " ", clausula_evidencias(relato_extraido, lexico)).strip()
     todas = frases(base)
     hipoteticas = [f for f in todas if hip.search(sem_acento(f.lower()))]
@@ -132,7 +118,6 @@ def main():
     fitz.TOOLS.mupdf_display_errors(False)
     regras, lexico, hip = carregar_regras(), carregar_lexico(), marcadores_hipotese()
 
-    # --- universo: RATs aceitas (mesma lista de montar_dataset_v2)
     lote1 = ler_csv(CATEGORIAS_LOTE1_PATH)
     manual = {
         str(int(l["rat_numero"])): [c for c in MARCACOES_MANUAIS if l[c] == "sim"]
@@ -142,7 +127,7 @@ def main():
     candidatos = [(str(int(l["rat_numero"])), 1, PDFS_LOTE1_DIR / l["arquivo"]) for l in lote1]
     candidatos += [(l["rat_numero"], 2, PDFS_LOTE2_DIR / l["arquivo"]) for l in rats_novas_aceitas()]
 
-    dataset = {r["rat"]: r for r in ler_csv(DATASET)}  # os 758 (fotos ja sem repeticao)
+    dataset = {r["rat"]: r for r in ler_csv(DATASET)}
     pastas2 = pastas_fotos_lote2()
 
     vistos, infos = set(), {}
@@ -152,11 +137,10 @@ def main():
         vistos.add(rat)
         try:
             infos[rat] = analisar_pdf(rat, lote, pdf, regras, lexico, hip)
-        except Exception as e:  # PDF que nao abre: registra e segue
+        except Exception as e:
             print(f"  RAT {rat}: PDF nao analisado ({type(e).__name__})")
     print(f"RATs aceitas analisadas: {len(infos)} | RATs do dataset: {len(dataset)}")
 
-    # --- OCR por RAT
     ocr_por_foto = {}
     if RESULTADOS_OCR.exists():
         for l in ler_csv(RESULTADOS_OCR):
@@ -182,7 +166,6 @@ def main():
                 return caminho, iguais[0], ops[0]
         return None
 
-    # --- elegiveis
     elegiveis: dict[str, list[dict]] = {c: [] for c in CATEGORIAS}
     motivos = {"fora de escopo/ambígua": 0, "marcação manual": 0, "hipotética": 0,
                "relato curto": 0, "categoria não clara": 0, "poucas fotos": 0}
@@ -215,7 +198,7 @@ def main():
                 continue
             origem = ETIQUETA_OCR
         else:
-            if len(fotos) < MIN_OUTRAS_FOTOS + 1:  # etiqueta a identificar + 2 outras
+            if len(fotos) < MIN_OUTRAS_FOTOS + 1:
                 motivos["poucas fotos"] += 1
                 continue
             etiqueta, codigo, op, outras, origem = "", "", "", fotos, ETIQUETA_MAO
@@ -232,7 +215,6 @@ def main():
         print(f"  {c}: {len(elegiveis[c])} | {sum(x['origem_do_codigo'] == ETIQUETA_OCR for x in elegiveis[c])}")
     print("Descartadas por critério:", motivos)
 
-    # --- selecao: validadas primeiro; sorteio com semente fixa
     rng = random.Random(SEMENTE)
     escolhidas = []
     for c in CATEGORIAS:
@@ -249,7 +231,7 @@ def main():
         w.writeheader()
         w.writerows(escolhidas)
 
-    if not SAIDA_EXCLUIR.exists():  # nao sobrescreve o que o usuario preencher
+    if not SAIDA_EXCLUIR.exists():
         with open(SAIDA_EXCLUIR, "w", encoding="utf-8", newline="") as f:
             csv.writer(f).writerow(["rat"])
 
@@ -261,7 +243,6 @@ def main():
         print(f"| {x['rat']} | {x['categoria']} | {x['qtd_fotos']} | {x['codigo'] or '—'} | "
               f"{x['op'] or '—'} | {origem} | {x['relato_bruto'][:150]} |")
 
-    # --- contagens para a ideia futura (sobre as RATs do dataset)
     com_cliente = 0
     pdf_com_op = comparaveis = bate = 0
     sem_info = 0

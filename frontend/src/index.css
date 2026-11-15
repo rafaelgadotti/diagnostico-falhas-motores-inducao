@@ -91,15 +91,12 @@
     --sidebar-avatar: #ffffff;
     --sidebar-avatar-foreground: #006557;
     --table-header: #d3e0db;
-    /* Tema claro "Verde acinzentado": tabelas e campos (usados só por regras do tema claro). */
     --table-row-alt: #dbe6e2;
     --table-divider: #b0c0ba;
     --field-bg: #f1f6f4;
-    /* Hover/seleção de linha (ui/table.tsx e ranking do Relatórios). */
     --row-hover: #cadbd4;
     --row-selected: #cadbd4;
     --list-hover: #cadbd4;
-    /* Botão outline: mesmo fundo dos campos (no escuro, o fundo da página, como antes). */
     --outline-bg: #f1f6f4;
 }
 
@@ -140,16 +137,12 @@
     --sidebar-avatar: #00967f;
     --sidebar-avatar-foreground: #ffffff;
     --table-header: transparent;
-    /* Novos, só para o tema claro poder ter cor própria: no escuro reproduzem EXATAMENTE o que as
-       classes antigas geravam (bg-muted/50, bg-muted e bg-muted/60 do Tailwind). */
     --row-hover: color-mix(in oklab, var(--muted) 50%, transparent);
     --row-selected: var(--muted);
     --list-hover: color-mix(in oklab, var(--muted) 60%, transparent);
     --outline-bg: var(--background);
 }
 
-/* Legibilidade do tema claro (o escuro não é afetado). Fora de @layer para vencer as
-   utilidades de opacidade dos componentes ui (disabled:opacity-50). */
 :root:not(.dark) input::placeholder,
 :root:not(.dark) textarea::placeholder {
     color: var(--muted-foreground);
@@ -164,17 +157,10 @@
     border-color: var(--border);
 }
 
-/* Campos do tema claro: fundo mais claro que o cartão, para ficarem visíveis. Fora de
-   @layer porque várias telas passam bg-card no próprio campo; desabilitado continua com a
-   regra acima. */
 :root:not(.dark) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):not(:disabled):not(.dark *) {
     background-color: var(--field-bg);
 }
 
-/* Tabelas do tema claro: zebra e divisória (o hover/seleção vem dos tokens --row-hover e
-   --row-selected em ui/table.tsx). Em @layer components para perder para as classes das próprias
-   linhas (ex.: a linha vermelha de "sem atualização" e as linhas com hover:bg-transparent), que
-   continuam valendo. Listas que imitam tabela usam o atributo data-zebra. */
 @layer components {
     :root:not(.dark) [data-slot="table-row"]:not(.dark *),
     :root:not(.dark) [data-zebra] > :not(.dark *) {

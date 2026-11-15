@@ -1,23 +1,3 @@
-"""
-Diagnostico do Experimento B (classificador binario Bobinagem vs
-Nao_bobinagem, ver experimentos_classificador.py) usando as probabilidades
-previstas em vez de so o rotulo final.
-
-Reproduz o MESMO StratifiedGroupKFold(5, shuffle=True, random_state=42) e o
-mesmo LogisticRegression(class_weight="balanced") do experimento B -- os
-folds e o modelo saem identicos, so extraimos mais informacao (a
-probabilidade, nao so o argmax) do mesmo processo.
-
-Calcula, sobre os 183 RATs (uma predicao por RAT, juntando os 5 folds):
-- ROC-AUC
-- Average Precision (area sob a curva precisao-recall)
-- precisao/recall de "Nao_bobinagem" em varios limiares
-- acuracia de um modelo trivial que sempre preve "Bobinagem"
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/diagnostico_experimento_b.py
-"""
-
 from pathlib import Path
 
 import numpy as np

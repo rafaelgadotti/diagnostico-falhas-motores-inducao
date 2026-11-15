@@ -1,9 +1,3 @@
-"""Cria um usuário administrador pelo terminal (uso: python criar_admin.py, dentro de backend/).
-
-Pede nome, e-mail e senha (a senha é digitada sem eco). Nada de senha no código, em arquivo ou
-em log: só o hash bcrypt vai para o banco. Usa as mesmas validações da API (schemas.UsuarioCreate).
-"""
-
 import getpass
 import sys
 

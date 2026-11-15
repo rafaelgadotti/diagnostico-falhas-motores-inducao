@@ -1,21 +1,3 @@
-"""
-Etapa 4 (passo 3): classificador de tipo de falha (Bobinagem / Rolamento /
-Outras) a partir dos vetores de features extraidos pelo ResNet34.
-
-Avaliacao: StratifiedGroupKFold(5), agrupando por rat_numero -- fotos do
-mesmo RAT nunca ficam ao mesmo tempo em treino e teste. Em cada fold:
-treina foto a foto, preve foto a foto no teste, agrega por RAT (media das
-probabilidades das fotos daquele RAT) e usa a classe de maior probabilidade
-media como predicao do RAT. O classification_report/matriz de confusao
-finais sao por RAT (nao por foto), juntando as predicoes de todos os folds.
-
-Salva o classificador final (treinado em 100% dos dados) em
-backend/ml/models/classificador_falha.joblib.
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/treinar_classificador.py
-"""
-
 from pathlib import Path
 
 import joblib
@@ -29,7 +11,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 FEATURES_PATH = Path(__file__).parent / "features_visao.parquet"
 MODELO_SAIDA = Path(__file__).parent / "models" / "classificador_falha.joblib"
 
-CLASSES = ["Bobinagem", "Outras", "Rolamento"]  # ordem alfabetica, mesma que LogisticRegression.classes_ usa
+CLASSES = ["Bobinagem", "Outras", "Rolamento"]
 
 
 def carregar_dados():
@@ -42,12 +24,11 @@ def carregar_dados():
 
 
 def agregar_por_rat(rat_numeros, probas, classes):
-    """Media das probabilidades das fotos de cada RAT -> classe mais provavel."""
     df_p = pd.DataFrame(probas, columns=classes)
     df_p["rat_numero"] = rat_numeros
     medias = df_p.groupby("rat_numero")[classes].mean()
     predicao = medias.idxmax(axis=1)
-    return predicao  # Series indexada por rat_numero
+    return predicao
 
 
 def main() -> None:
@@ -67,7 +48,6 @@ def main() -> None:
 
         predicao_rat = agregar_por_rat(rats_teste, probas_teste, clf.classes_)
 
-        # categoria verdadeira por RAT (e a mesma em todas as fotos do RAT)
         verdadeiro_rat = df.iloc[idx_teste].groupby("rat_numero")["categoria_treino"].first()
 
         for rat in predicao_rat.index:
@@ -89,7 +69,6 @@ def main() -> None:
     print("Classes:", CLASSES)
     print(matriz)
 
-    # classificador final, treinado em 100% dos dados
     clf_final = LogisticRegression(class_weight="balanced", max_iter=2000)
     clf_final.fit(X, y)
 

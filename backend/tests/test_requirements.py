@@ -1,5 +1,3 @@
-"""requirements-cpu.txt deve ser o requirements.txt com só o PyTorch trocado pela variante sem CUDA."""
-
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]

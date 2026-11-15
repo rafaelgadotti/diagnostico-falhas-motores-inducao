@@ -1,7 +1,3 @@
-"""Verificação ILUSTRATIVA (14 casos de demonstração, fora do treino), sem banco e sem HTTP.
-Não imprime relato nem cliente. Rodar de backend/: python -m ml.testar_casos_demo
-"""
-
 import csv
 import time
 from pathlib import Path

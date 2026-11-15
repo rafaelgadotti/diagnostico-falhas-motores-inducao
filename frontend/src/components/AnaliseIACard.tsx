@@ -9,10 +9,7 @@ import { frasesFotos, frasesRelato, motivoSemSugestao, tipoDoCaso } from "@/lib/
 const rotuloClasse =
   "text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
 
-// Limite de espera da análise. Com os modelos já carregados ela leva menos de 1 s; a primeira
-// após ligar o servidor sem pré-carga pode levar dezenas de segundos.
 const LIMITE_ANALISE_MS = 120_000
-// A partir daqui, a mensagem passa a mostrar o tempo decorrido.
 const AVISO_DEMORA_S = 10
 
 function mensagemDeErroIA(erro: unknown): string {
@@ -40,12 +37,10 @@ export function AnaliseIACard({
   const [analisando, setAnalisando] = useState(false)
   const [segundos, setSegundos] = useState(0)
   const [erro, setErro] = useState<string | null>(null)
-  // A ref bloqueia o segundo clique na hora; o estado só muda no próximo render.
   const emCursoRef = useRef(false)
   const abortarRef = useRef<AbortController | null>(null)
   const saiuDaTelaRef = useRef(false)
 
-  // Ao sair da tela, cancela a espera (o servidor conclui por conta própria).
   useEffect(() => {
     saiuDaTelaRef.current = false
     return () => {
@@ -74,7 +69,6 @@ export function AnaliseIACard({
       const resultado = await analisarComIA(ocorrenciaId, controle.signal)
       if (!saiuDaTelaRef.current) onResultado(resultado)
     } catch (e) {
-      // Saiu da tela no meio: nada a mostrar. Abortado pelo limite: mostra o aviso.
       if (!saiuDaTelaRef.current) setErro(mensagemDeErroIA(e))
     } finally {
       window.clearTimeout(limite)

@@ -98,7 +98,6 @@ type Carga =
   | { estado: "erro" }
   | ({ estado: "pronto" } & DadosTela)
 
-// Ids dos tipos sugeridos pela IA (todos, do mais para o menos confiante).
 function idsSugeridos(p: PreDiagnostico | null): string[] {
   if (!p) return []
   const lista = p.sugestoes?.length ? p.sugestoes : p.sugestao ? [p.sugestao] : []
@@ -107,8 +106,6 @@ function idsSugeridos(p: PreDiagnostico | null): string[] {
 
 type OrigemTipo = "ia" | "analista" | null
 
-// Ocorrência, tipos de falha, pré-diagnóstico e laudo, em paralelo. O pré-diagnóstico é
-// complementar: se falhar (que não seja um 404), a tela segue sem ele.
 function carregarTela(id: string): Promise<DadosTela> {
   return Promise.all([
     getOcorrencia(id),
@@ -120,7 +117,6 @@ function carregarTela(id: string): Promise<DadosTela> {
 
 export function OcorrenciaDetalhePage({ perfil }: { perfil: PerfilUsuario }) {
   const { id = "" } = useParams()
-  // A key garante estado limpo (carga e formulário) ao trocar de ocorrência.
   return <Detalhe key={id} id={id} perfil={perfil} />
 }
 
@@ -130,9 +126,7 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   const [tentativa, setTentativa] = useState(0)
   const [fotoAberta, setFotoAberta] = useState<Evidencia | null>(null)
 
-  // Tipos de falha marcados, em ordem: o primeiro é o principal.
   const [tiposIds, setTiposIds] = useState<string[]>([])
-  // Sempre a seleção atual: a resposta da IA chega depois e não pode ler um valor antigo.
   const tiposIdsRef = useRef<string[]>([])
   function definirTipos(ids: string[]) {
     tiposIdsRef.current = ids
@@ -157,8 +151,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   const escreve = podeEscrever(perfil)
   const ehAdmin = perfil === "admin"
 
-  // Pré-seleciona o(s) tipo(s) sugerido(s), mas nunca sobrescreve uma escolha do analista.
-  // Exceção: se o analista desmarcou tudo, não há escolha a preservar e a sugestão volta a valer.
   function aplicarSugestao(p: PreDiagnostico | null) {
     const ids = idsSugeridos(p)
     if (ids.length === 0) return
@@ -168,7 +160,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     definirTipos(ids)
   }
 
-  // Botão "Usar sugestão da IA": troca a escolha do analista pela sugestão.
   function usarSugestao() {
     const ids = idsSugeridos(carga.estado === "pronto" ? carga.preDiag : null)
     if (ids.length === 0) return
@@ -177,7 +168,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     definirTipos(ids)
   }
 
-  // Preencher o diagnóstico é começar a trabalhar: "Aberta" passa a "Em análise" (uma vez só).
   const assumindoRef = useRef(false)
   function assumirSeAberta() {
     if (!escreve || assumindoRef.current) return
@@ -190,13 +180,10 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
         )
       )
       .catch(() => {
-        // Sem sucesso, tenta de novo na próxima interação; os botões continuam disponíveis.
         assumindoRef.current = false
       })
   }
 
-  // Improcedente pré-preenche a conclusão com o texto-base (só se o campo estiver vazio);
-  // voltar para procedente limpa o texto-base se ele não foi editado.
   function escolherParecer(opcao: Parecer) {
     assumirSeAberta()
     setParecer(opcao)
@@ -207,7 +194,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     }
   }
 
-  // Marca/desmarca um tipo. Ao marcar, ele entra no fim (o primeiro marcado é o principal).
   function alternarTipo(tipoId: string) {
     assumirSeAberta()
     origemRef.current = "analista"
@@ -230,8 +216,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     return () => {
       cancelado = true
     }
-    // Carrega só quando muda a ocorrência ou numa nova tentativa. aplicarSugestao lê o estado
-    // atual por refs, então não precisa (nem deve) disparar a carga de novo a cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, tentativa])
 
@@ -240,7 +224,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
     setTentativa((t) => t + 1)
   }
 
-  // Recarrega sem piscar o esqueleto (depois de uma ação ou de um 409).
   async function recarregar() {
     try {
       const dados = await carregarTela(id)
@@ -405,7 +388,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
               resultado={pronto.preDiag}
               podeAnalisar={escreve && laudo === null && !concluida}
               onResultado={(r) => {
-                // O servidor já passou "Aberta" para "Em análise" ao rodar a IA.
                 setCarga((atual) =>
                   atual.estado === "pronto"
                     ? {
@@ -714,7 +696,6 @@ function Detalhe({ id, perfil }: { id: string; perfil: PerfilUsuario }) {
   )
 }
 
-// Laudo ou decisão já registrados: o formulário vira leitura.
 function LaudoCard({ laudo }: { laudo: Laudo }) {
   const conclusao = laudo.garantia_procedente ? "Observações" : "Conclusão do laudo"
   const dados: [string, string][] = [
@@ -806,13 +787,11 @@ function MotorEtiqueta({
   ocorrencia: OcorrenciaDetalhe
   onAbrir: (e: Evidencia) => void
 }) {
-  // Se houver mais de uma etiqueta enviada, vale a mais recente.
   const etiqueta = o.evidencias
     .filter((e) => e.tipo === "etiqueta_motor")
     .sort((a, b) => b.enviado_em.localeCompare(a.enviado_em))[0]
 
   const m = o.motor
-  // Código da bomba e OP sempre aparecem; os demais só quando têm valor.
   const opcionais: [string, string | null][] = [
     ["Nº de série", m.numero_serie],
     ["Modelo", m.modelo],

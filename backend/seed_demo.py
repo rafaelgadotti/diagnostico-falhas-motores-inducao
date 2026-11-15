@@ -1,18 +1,3 @@
-"""Dados de DEMONSTRAÇÃO, 100% fictícios: motobombas, ocorrências e fotos geradas na hora (Pillow).
-
-Serve para ver o sistema funcionando num banco novo (ex.: o computador do professor), sem nenhum
-dado real. Nada aqui vem de RATs, clientes ou fotos de verdade: as imagens são desenhos com o
-aviso "IMAGEM FICTÍCIA" e as ocorrências não têm número de RAT.
-
-Travas de segurança:
-- só roda com a tabela de ocorrências VAZIA (recusa num banco que já tem ocorrências);
-- pede confirmação digitada (DEMO) antes de gravar;
-- se algo falhar, desfaz o banco e apaga as imagens que já tinha gravado.
-
-Uso (dentro de backend/, com o venv ativado, depois de `alembic upgrade head` e `criar_admin.py`):
-    python seed_demo.py
-"""
-
 import sys
 from pathlib import Path
 from uuid import uuid4
@@ -28,7 +13,6 @@ from seed_dev import TIPOS_FALHA
 
 CONFIRMACAO = "DEMO"
 
-# (código da motobomba, OP, modelo) -- números fictícios, prefixo 9999 e OPs 999xxx.
 MOTOBOMBAS = [
     ("9999.0001", "999001", "Motobomba Demonstração A (fictícia)"),
     ("9999.0002", "999002", "Motobomba Demonstração B (fictícia)"),
@@ -36,7 +20,6 @@ MOTOBOMBAS = [
     ("9999.0004", "999004", "Motobomba Demonstração D (fictícia)"),
 ]
 
-# (índice da motobomba, cliente, status, relato, desenho das fotos)
 OCORRENCIAS = [
     (0, "Cliente Fictício 01", models.StatusOcorrencia.aberta,
      ("Motor parou de funcionar depois de uma queda de energia. Bobina com cheiro de queimado e "
@@ -65,7 +48,7 @@ class Recusa(Exception):
 def _fonte(tamanho: int):
     try:
         return ImageFont.load_default(size=tamanho)
-    except TypeError:  # Pillow antigo, sem tamanho na fonte padrão
+    except TypeError:
         return ImageFont.load_default()
 
 
@@ -75,7 +58,6 @@ def _aviso(desenho: ImageDraw.ImageDraw, largura: int, altura: int) -> None:
 
 
 def imagem_etiqueta(codigo: str, op: str) -> Image.Image:
-    """Desenho de uma etiqueta de motobomba (fictícia)."""
     im = Image.new("RGB", (800, 500), (205, 210, 215))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((40, 30, 760, 430), radius=18, fill=(240, 240, 235), outline=(60, 60, 60), width=4)
@@ -87,12 +69,11 @@ def imagem_etiqueta(codigo: str, op: str) -> Image.Image:
 
 
 def imagem_avaria(desenho: str, variante: int) -> Image.Image:
-    """Desenho simples de uma avaria (bobina, rolamento ou carcaça); não é foto de verdade."""
     im = Image.new("RGB", (800, 600), (70 + 20 * variante, 75, 80))
     d = ImageDraw.Draw(im)
     if desenho == "bobina":
         for i in range(12):
-            cor = (150 - i * 6, 70, 20) if i % 3 else (40, 30, 25)  # cobre com trechos "queimados"
+            cor = (150 - i * 6, 70, 20) if i % 3 else (40, 30, 25)
             d.ellipse((150 + i * 8, 100 + i * 6, 650 - i * 8, 500 - i * 6), outline=cor, width=7)
     elif desenho == "rolamento":
         d.ellipse((200, 100, 600, 500), outline=(190, 190, 195), width=40)
@@ -102,7 +83,7 @@ def imagem_avaria(desenho: str, variante: int) -> Image.Image:
             d.ellipse((x - 22, y - 22, x + 22, y + 22), fill=(120, 80, 50) if i == variante else (210, 210, 215))
     else:
         d.rectangle((150, 150, 650, 450), fill=(90, 100, 110), outline=(30, 30, 30), width=6)
-        d.line((300, 150, 380, 300, 340, 450), fill=(20, 20, 20), width=6)  # trinca
+        d.line((300, 150, 380, 300, 340, 450), fill=(20, 20, 20), width=6)
     d.text((24, 20), f"Foto {variante + 1} ({desenho})", fill="white", font=_fonte(30))
     _aviso(d, *im.size)
     return im
@@ -129,16 +110,10 @@ def _gravar(imagem: Image.Image, base_dir: Path, ocorrencia_id: int, gravados: l
     destino = pasta / f"{uuid4().hex}.png"
     imagem.save(destino, "PNG")
     gravados.append(destino)
-    return destino.relative_to(base_dir).as_posix()  # mesmo formato que a API grava
+    return destino.relative_to(base_dir).as_posix()
 
 
 def semear(db, base_dir: Path = BACKEND_DIR, gravados: list[Path] | None = None) -> dict[str, int]:
-    """Insere os dados fictícios na sessão (sem commit) e grava as imagens em base_dir/uploads.
-
-    Levanta Recusa (sem gravar nada) se já houver ocorrências. Os arquivos gravados entram em
-    `gravados`, para o chamador apagá-los se o commit falhar; se der erro aqui dentro, eles já são
-    apagados e o erro é repassado (o chamador desfaz a sessão).
-    """
     if not ocorrencias_vazia(db):
         raise Recusa("a tabela de ocorrências não está vazia. O seed_demo.py só roda num banco sem ocorrências.")
     responsavel = _responsavel(db)
@@ -168,7 +143,7 @@ def semear(db, base_dir: Path = BACKEND_DIR, gravados: list[Path] | None = None)
                 motor_id=motores[indice].id,
                 tecnico_id=responsavel.id,
                 cliente_nome=cliente,
-                numero_rat=None,  # sem RAT: um número inventado poderia coincidir com uma RAT real
+                numero_rat=None,
                 status=status,
                 relato_tecnico=relato,
                 data_abertura=agora,

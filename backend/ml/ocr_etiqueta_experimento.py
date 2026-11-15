@@ -1,12 +1,3 @@
-"""Experimento: ler o codigo da bomba (NNNN.NNNN) e a OP pela foto da etiqueta.
-
-So experimento, nada integrado. 100% local (EasyOCR; nenhuma foto sai da maquina).
-Retomavel: grava uma linha por foto em resultados.csv e pula as ja processadas.
-
-Uso (de dentro de backend/, com o venv ativo):
-    python ml/ocr_etiqueta_experimento.py [--limite N] [--saida CAMINHO.csv]
-"""
-
 import argparse
 import csv
 import os
@@ -15,7 +6,6 @@ import sys
 import time
 from pathlib import Path
 
-# Cache dos modelos de OCR em D: (o C: tem pouco espaco). Antes de importar torch/easyocr.
 DIR_DADOS_D = Path(r"D:\diagnostico-motores-dados")
 CACHE_OCR = DIR_DADOS_D / "cache_ocr"
 CACHE_OCR.mkdir(parents=True, exist_ok=True)
@@ -32,16 +22,10 @@ SAIDA_PADRAO = DIR_DADOS_D / "ocr_etiqueta" / "resultados.csv"
 
 COLUNAS = ["rat", "lote", "caminho", "codigos", "ops", "texto_bruto", "rotacao", "tempo_s", "erro"]
 
-# Lado maior maximo da imagem ampliada 2x (protege a memoria da GPU de 6 GB).
 LADO_MAX_AMPLIADA = 3200
 
-# --- extracao -----------------------------------------------------------------
-
-# Com separador (ponto ou virgula, espacos ao redor tolerados), sem digito colado.
 RE_CODIGO_SEP = re.compile(r"(?<!\d)(\d{4})\s?[.,]\s?(\d{4})(?!\d)")
-# Sem separador: exatamente 8 digitos isolados (o codigo de barras tem 13).
 RE_CODIGO_8 = re.compile(r"(?<!\d)(\d{8})(?!\d)")
-# "OP" nao colada a outra letra/digito; ':' '.' '-' ou espaco opcionais; 4 a 10 digitos.
 RE_OP = re.compile(r"(?<![A-Za-z0-9])OP\s*[:.\-]?\s*(\d{4,10})(?!\d)", re.IGNORECASE)
 
 
@@ -58,9 +42,6 @@ def extrair_ops(texto: str) -> list[str]:
     return list(dict.fromkeys(m.group(1) for m in RE_OP.finditer(texto)))
 
 
-# --- OCR ----------------------------------------------------------------------
-
-
 def carregar_imagem(caminho: Path) -> Image.Image:
     img = Image.open(caminho)
     img = ImageOps.exif_transpose(img)
@@ -73,15 +54,12 @@ def ler_texto(reader, img: Image.Image) -> str:
 
 
 def processar_foto(reader, caminho: Path):
-    """Devolve (codigos, ops, texto, rotacao). Tentativas na ordem: normal, 2x,
-    e rotacoes de 90/180/270 da imagem original; para no primeiro que achar codigo."""
     img = carregar_imagem(caminho)
     texto_primeiro = ler_texto(reader, img)
     codigos = extrair_codigos(texto_primeiro)
     if codigos:
         return codigos, extrair_ops(texto_primeiro), texto_primeiro, "0"
 
-    # 2x
     w, h = img.size
     escala = min(2.0, LADO_MAX_AMPLIADA / max(w, h))
     if escala > 1.0:
@@ -97,11 +75,7 @@ def processar_foto(reader, caminho: Path):
         if codigos:
             return codigos, extrair_ops(t), t, str(graus)
 
-    # nada achou codigo: guarda o texto da 1a passagem (e as OPs que ele tinha)
     return [], extrair_ops(texto_primeiro), texto_primeiro, "nenhuma"
-
-
-# --- execucao -----------------------------------------------------------------
 
 
 def resolver_caminho(bruto: str) -> Path:
@@ -171,7 +145,7 @@ def main():
                 codigos, ops, texto, rot = processar_foto(reader, caminho)
                 linha.update(codigos=";".join(codigos), ops=";".join(ops),
                              texto_bruto=texto.replace("\r", " ").replace("\n", " "), rotacao=rot)
-            except Exception as e:  # foto ilegivel/corrompida: registra e segue
+            except Exception as e:
                 linha["erro"] = f"{type(e).__name__}: {e}"[:300]
                 if "CUDA out of memory" in str(e):
                     torch.cuda.empty_cache()

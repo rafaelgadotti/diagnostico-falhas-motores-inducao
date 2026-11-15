@@ -49,10 +49,8 @@ import { cn } from "@/lib/utils"
 
 const rotuloClasse =
   "text-[10px] font-semibold tracking-wider text-muted-foreground uppercase"
-// Título de seção: maior e sem caixa alta, para não se confundir com os rótulos dos campos.
 const tituloSecao = "text-sm font-semibold text-foreground"
 
-// Mesmo padrão claro/escuro dos badges de status.
 const avisoClasses = {
   erro: "border-red-400 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300",
   sucesso:
@@ -78,8 +76,6 @@ type Verificacao =
   | { estado: "nenhuma" }
   | { estado: "verificando" }
   | { estado: "erro"; mensagem: string }
-  // Motobomba = código; a OP é a unidade. historico null = a consulta falhou (a tela segue sem ele).
-  // par: código + OP já existem | codigo: código existe, OP nova | novo: código novo.
   | { estado: "par"; info: VerificacaoMotobomba; motor: Motor; historico: MotobombaHistorico | null }
   | { estado: "codigo"; info: VerificacaoMotobomba; historico: MotobombaHistorico | null }
   | { estado: "novo" }
@@ -205,13 +201,11 @@ function Miniatura({
   )
 }
 
-// "1 ocorrência anterior" / "2 ocorrências anteriores"
 function contar(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`
 }
 
 function HistoricoMotor({ historico, op }: { historico: MotobombaHistorico; op: string }) {
-  // Outra OP é outra unidade: o alerta de "em andamento" vale só para a mesma OP.
   const emAndamento = historico.ocorrencias.filter((o) => o.status !== "concluida" && o.numero_op === op)
   return (
     <div className="flex flex-col gap-2.5">
@@ -257,7 +251,6 @@ export function NovaOcorrenciaPage() {
   const [op, setOp] = useState("")
   const [tocouCodigo, setTocouCodigo] = useState(false)
   const [tocouOp, setTocouOp] = useState(false)
-  // Clicou em "Verificar motobomba" com código/OP incompletos: aí os erros aparecem mesmo vazios.
   const [pediuVerificar, setPediuVerificar] = useState(false)
   const [verificacao, setVerificacao] = useState<Verificacao>({ estado: "nenhuma" })
 
@@ -280,7 +273,6 @@ export function NovaOcorrenciaPage() {
   const proximoId = useRef(1)
   const urlsAtivas = useRef(new Set<string>())
 
-  // Libera as URLs de miniatura ao sair da tela.
   useEffect(() => {
     const urls = urlsAtivas.current
     return () => {
@@ -303,10 +295,6 @@ export function NovaOcorrenciaPage() {
 
   const codigoNorm = normalizarCodigoBomba(codigo)
   const opNorm = normalizarNumeroOp(op)
-  // Caractere inválido aparece na hora e tem prioridade. O erro de tamanho/formato aparece ao
-  // sair do campo, mas só se ele tiver algo digitado: campo vazio não fica vermelho por ter
-  // recebido um clique (o que falta é listado ao lado do botão de enviar). A exceção é clicar em
-  // "Verificar motobomba" sem preencher.
   const mostrarFormato = (tocou: boolean, valor: string) => pediuVerificar || (tocou && valor.trim() !== "")
   const codigoErroVisivel =
     erroCaractereCodigoBomba(codigo) ??
@@ -323,7 +311,6 @@ export function NovaOcorrenciaPage() {
   const travado = enviando || ocorrenciaId !== null
   const clienteValido = cliente.trim() !== ""
   const relatoValido = relato.trim().length >= MIN_CARACTERES_RELATO
-  // Só avisa quando há texto curto demais; vazio entra na lista do que falta.
   const relatoErro =
     tocouRelato && relato.trim() !== "" && !relatoValido
       ? `Descreva o problema com pelo menos ${MIN_CARACTERES_RELATO} caracteres.`
@@ -331,7 +318,6 @@ export function NovaOcorrenciaPage() {
   const motorPronto =
     verificacao.estado === "par" || verificacao.estado === "codigo" || verificacao.estado === "novo"
 
-  // Com a ocorrência já criada, o que falta é só reenviar arquivos.
   const pendencias: string[] = []
   if (ocorrenciaId !== null) {
     // nada a validar
@@ -351,7 +337,6 @@ export function NovaOcorrenciaPage() {
     setVerificacao({ estado: "nenhuma" })
   }
 
-  // Ao sair do campo com valor válido, o texto é reescrito já normalizado.
   function sairDoCodigo() {
     setTocouCodigo(true)
     if (codigoNorm.ok && codigoNorm.valor !== codigo) setCodigo(codigoNorm.valor)
@@ -379,7 +364,6 @@ export function NovaOcorrenciaPage() {
         setVerificacao({ estado: "novo" })
         return
       }
-      // O histórico (todas as OPs do código) é complementar: se falhar, segue só com o aviso.
       const historico = await buscarHistoricoMotobomba(info.codigo_produto_famac).catch(() => null)
       if (info.par_existe && info.motor) {
         setVerificacao({ estado: "par", info, motor: info.motor, historico })
@@ -451,7 +435,6 @@ export function NovaOcorrenciaPage() {
     try {
       let id = ocorrenciaId
       if (id === null) {
-        // 1. motobomba (linha código + OP)
         let motor: Motor | null =
           motorCriado ?? (verificacao.estado === "par" ? verificacao.motor : null)
         if (!motor) {
@@ -462,7 +445,6 @@ export function NovaOcorrenciaPage() {
               numero_op: opNorm.valor,
             })
           } catch (e) {
-            // 409: alguém cadastrou o mesmo par nesse intervalo. Usa o que existe.
             if (e instanceof ApiError && e.status === 409) {
               motor = await buscarMotor(codigoNorm.valor, opNorm.valor)
               if (!motor) throw e
@@ -473,7 +455,6 @@ export function NovaOcorrenciaPage() {
           setMotorCriado(motor)
         }
 
-        // 2. ocorrência
         setEtapa("Criando a ocorrência…")
         const ocorrencia = await criarOcorrencia({
           motor_id: motor.id,
@@ -485,7 +466,6 @@ export function NovaOcorrenciaPage() {
         setOcorrenciaId(id)
       }
 
-      // 3 e 4. arquivos, um por vez; só os que ainda não foram enviados.
       let falhas = 0
       if (etiqueta.status !== "enviada") {
         setEtapa("Enviando a foto da etiqueta…")
@@ -504,7 +484,6 @@ export function NovaOcorrenciaPage() {
       }
 
       if (falhas === 0) {
-        // Volta ao painel do analista; a nova ocorrência aparece na lista com o aviso.
         navigate("/", { state: { aviso: `Ocorrência ${codigoOcorrencia(id)} criada.` } })
         return
       }
@@ -525,7 +504,6 @@ export function NovaOcorrenciaPage() {
     enviados
   const parcial = ocorrenciaId !== null && !enviando && falhados.length > 0
 
-  // Os botões de recuperação ficam no fim da página; leva o analista até eles.
   const avisoParcialRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (parcial) avisoParcialRef.current?.scrollIntoView({ block: "center" })
@@ -565,7 +543,6 @@ export function NovaOcorrenciaPage() {
         </Aviso>
       )}
 
-      {/* a. Motobomba */}
       <section className="rounded-xl border bg-card px-5 py-4">
         <h2 className={cn(tituloSecao, "mb-1 border-b pb-2.5")}>Motobomba</h2>
         <div className="mt-4 flex flex-col gap-5 sm:flex-row">
@@ -708,7 +685,6 @@ export function NovaOcorrenciaPage() {
         </div>
       </section>
 
-      {/* b. Ocorrência */}
       <section className="rounded-xl border bg-card px-5 py-4">
         <h2 className={cn(tituloSecao, "mb-1 border-b pb-2.5")}>Ocorrência</h2>
         <div className="mt-4 flex flex-col gap-4">
@@ -764,7 +740,6 @@ export function NovaOcorrenciaPage() {
         </div>
       </section>
 
-      {/* c. Fotos da avaria */}
       <section className="rounded-xl border bg-card px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className={tituloSecao}>
@@ -812,7 +787,6 @@ export function NovaOcorrenciaPage() {
         )}
       </section>
 
-      {/* Envio */}
       {enviando && (
         <div
           role="status"

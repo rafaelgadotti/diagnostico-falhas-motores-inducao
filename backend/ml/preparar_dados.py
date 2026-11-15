@@ -1,22 +1,3 @@
-"""
-Etapa 4 (passo 1): monta a tabela de treino para o classificador de tipo de
-falha a partir de dados/manifest_categorias.csv e dados/fotos_brutas/.
-
-Regras:
-- Usa apenas RATs com fora_de_escopo_bomba = "não" (exclui RATs marcados
-  como fora do escopo motor ou ainda pendentes de revisao manual).
-- Exclui RATs com categoria_final = "Não identificada" (sem categoria
-  confiavel para treinar).
-- Agrupa categoria_final em 3 classes de treino: Bobinagem, Rolamento e
-  Outras (Rotor + Estator + Carcaça + Outra).
-
-Saida: backend/ml/dados_treino.csv, uma linha por FOTO (rat_numero,
-categoria_treino, categoria_original, caminho_foto).
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/preparar_dados.py
-"""
-
 import collections
 import csv
 from pathlib import Path

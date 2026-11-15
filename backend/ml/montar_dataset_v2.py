@@ -1,53 +1,13 @@
-"""
-Monta o conjunto de treino unificado (lote 1 + lote 2) com rotulos
-multi-rotulo de Bobinagem/Estator e Rolamento. Nao treina nada.
-
-Fontes:
-- lote 1: os 200 RATs de dados/manifest_categorias.csv (PDFs em
-  dados/rats_brutos/, fotos em dados/fotos_brutas/);
-- lote 2: os RATs aceitos em dados/manifest_lote2.csv que nao estao no
-  lote 1 (PDFs e fotos em D:/diagnostico-motores-dados/).
-Cada numero de RAT entra uma vez so.
-
-Regras:
-- A categoria vem de categorizar_rats.py (regras de lexico_categorias.json),
-  para os dois lotes.
-- Fica so o RAT dentro do escopo cujas categorias detectadas estejam todas em
-  {Bobinagem/Estator, Rolamento} (inclui "Múltiplas" formadas so por essas
-  duas). Saem fora_de_escopo_bomba, Ambígua, Não identificada, Outra e
-  qualquer RAT com Rotor ou Carcaça.
-- Do lote 1 saem tambem os RATs marcados a mao em manifest_categorias.csv com
-  fora_de_escopo_bomba = "sim" ou motor_nao_aberto = "sim".
-- relato_bruto e a queixa inicial ("Defeito reclamado"), extraida como em
-  preparar_texto.py; texto_constatacao e a analise do analista (so a clausula
-  "Evidencias:" quando existe). constatacao_especifica = 1 quando veio dessa
-  clausula e 0 quando e o texto padrao da analise.
-- Fotos repetidas (mesmo SHA-256) entram uma vez so no dataset inteiro: fica
-  a primeira ocorrencia.
-- origem_da_categoria diz de onde saem as palavras do rotulo: "constatação"
-  (laudo sem relato), "ambos" (a constatacao sozinha daria os mesmos rotulos)
-  ou "relato" (so o relato sustenta o rotulo). Serve para evitar
-  circularidade ao usar o relato como entrada de um classificador de texto.
-
-Saida: dados/dataset_v2.csv, uma linha por RAT (rat, lote,
-tem_bobinagem_estator, tem_rolamento, relato_bruto, texto_constatacao,
-constatacao_especifica, origem_da_categoria, qtd_fotos, fotos). "fotos" lista os caminhos separados
-por "|": relativos a raiz do projeto no lote 1, absolutos no lote 2.
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/montar_dataset_v2.py
-"""
-
 import csv
 import hashlib
 import re
 import sys
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 
 RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ))  # categorizar_rats.py e triagem_*.py ficam na raiz do projeto
+sys.path.insert(0, str(RAIZ))
 
 from categorizar_rats import (  # noqa: E402
     CATEGORIAS_LOTE1_PATH,
@@ -71,18 +31,15 @@ BOBINAGEM_ESTATOR = "Bobinagem/Estator"
 ROLAMENTO = "Rolamento"
 CATEGORIAS_DO_DATASET = {BOBINAGEM_ESTATOR, ROLAMENTO}
 SEPARADOR_FOTOS = "|"
-MARCACOES_MANUAIS_QUE_EXCLUEM = ("fora_de_escopo_bomba", "motor_nao_aberto")  # colunas de manifest_categorias.csv
+MARCACOES_MANUAIS_QUE_EXCLUEM = ("fora_de_escopo_bomba", "motor_nao_aberto")
 
 COMBINACOES = ("só Bobinagem/Estator", "só Rolamento", "ambos")
 
 
 def extrair_constatacao(texto: str, lexico_motores: dict) -> str:
-    """Analise do analista, sem a queixa inicial: do marcador "Analise do Produto"
-    ate "Imagens"/"Conclusao"."""
     inicios = [texto.find(m) for m in lexico_motores["secoes"]["analise_produto"] if m in texto]
     if not inicios:
         return ""
-    # a partir da analise nao ha mais "Defeito reclamado", entao extrair_relato devolve a analise
     return extrair_relato(texto[min(inicios):], lexico_motores)
 
 
@@ -96,7 +53,6 @@ def fotos_lote1(rat: str) -> list[str]:
 
 
 def pastas_fotos_lote2() -> dict[str, list[str]]:
-    """Pastas de fotos de cada RAT aceita no lote 2 (RAT_123, RAT_123__2, ...)."""
     pastas: dict[str, list[str]] = {}
     for linha in sorted(ler_csv(MANIFEST_LOTE2_PATH), key=lambda l: l["arquivo"]):
         if linha["bucket"] == "ACEITO" and linha["pasta_fotos"]:
@@ -147,8 +103,6 @@ def caminho_no_disco(caminho: str) -> Path:
 
 
 def deduplicar_fotos(linhas: list[dict]) -> int:
-    """Tira as fotos repetidas (mesmo SHA-256), mantendo a primeira ocorrencia no
-    dataset inteiro. Devolve quantas foram removidas."""
     vistos: set[str] = set()
     removidas = 0
     for linha in linhas:
@@ -182,7 +136,7 @@ def montar_dataset() -> list[dict]:
     vistos: set[str] = set()
     linhas = []
     for rat, lote, caminho_pdf in candidatos:
-        if rat in vistos:  # cada numero de RAT entra uma vez so (o lote 1 tem prioridade)
+        if rat in vistos:
             continue
         vistos.add(rat)
         linha = montar_linha(rat, lote, caminho_pdf, regras, lexico_motores)
@@ -213,7 +167,6 @@ def combinacao(linha: dict) -> str:
 
 
 def conferir_fotos(linhas: list[dict]) -> tuple[int, int, int]:
-    """Confere no disco cada caminho gravado no CSV. Devolve (caminhos, inexistentes, RATs sem foto)."""
     total = inexistentes = sem_foto = 0
     for linha in linhas:
         caminhos = [c for c in linha["fotos"].split(SEPARADOR_FOTOS) if c]
@@ -275,7 +228,7 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(linhas)
 
-    gravadas = ler_csv(SAIDA)  # confere o que ficou gravado, nao o que esta em memoria
+    gravadas = ler_csv(SAIDA)
     imprimir_resumo(gravadas)
 
     total, inexistentes, sem_foto = conferir_fotos(gravadas)

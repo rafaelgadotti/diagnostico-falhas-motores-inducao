@@ -1,8 +1,3 @@
-"""POST /ocorrencias/{id}/evidencias: o conteúdo real do arquivo (assinatura) precisa bater com o tipo.
-
-Os arquivos vão para a pasta temporária da fixture `uploads`; nada é gravado em backend/uploads.
-"""
-
 import io
 
 import pytest
@@ -68,7 +63,6 @@ def test_arquivo_vazio_da_400(client, db, uploads, nova_ocorrencia, h_analista):
 
 
 def test_conteudo_de_outro_tipo_da_400(client, db, uploads, nova_ocorrencia, h_analista):
-    """PNG verdadeiro enviado como image/jpeg: o conteúdo não bate com o tipo informado."""
     o = nova_ocorrencia()
     r = _enviar(client, o.id, h_analista, "foto.jpg", _imagem("PNG"), "image/jpeg")
     assert r.status_code == 400

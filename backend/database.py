@@ -13,7 +13,6 @@ class Base(DeclarativeBase):
 
 
 def get_db():
-    """Dependência das rotas: abre uma sessão do banco por requisição e fecha no fim."""
     db = SessionLocal()
     try:
         yield db

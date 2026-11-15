@@ -1,17 +1,3 @@
-"""
-Etapa 4 (passo 2): extrai um vetor de 512 caracteristicas por foto usando um
-ResNet34 pre-treinado na ImageNet (sem a camada final de classificacao).
-Nao ha treino de rede aqui -- e so um extrator de features fixo, para nao
-reprocessar as fotos toda vez que testarmos um classificador diferente.
-
-Le backend/ml/dados_treino.csv (gerado por preparar_dados.py) e salva
-backend/ml/features_visao.parquet com colunas: rat_numero, categoria_treino,
-categoria_original, caminho_foto, feature_0 ... feature_511.
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/extrair_features.py
-"""
-
 import csv
 from pathlib import Path
 
@@ -26,7 +12,6 @@ SAIDA = Path(__file__).parent / "features_visao.parquet"
 
 DISPOSITIVO = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-# pre-processamento padrao esperado pelo ResNet treinado na ImageNet
 PREPROCESSAMENTO = transforms.Compose([
     transforms.Resize(256),
     transforms.CenterCrop(224),
@@ -37,7 +22,7 @@ PREPROCESSAMENTO = transforms.Compose([
 
 def carregar_extrator() -> torch.nn.Module:
     modelo = models.resnet34(weights=models.ResNet34_Weights.IMAGENET1K_V1)
-    modelo.fc = torch.nn.Identity()  # remove a camada final -> saida vira o vetor de 512
+    modelo.fc = torch.nn.Identity()
     modelo.eval()
     modelo.to(DISPOSITIVO)
     return modelo

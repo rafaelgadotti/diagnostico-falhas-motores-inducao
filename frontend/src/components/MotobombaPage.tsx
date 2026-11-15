@@ -23,7 +23,6 @@ type Carga =
   | { estado: "erro" }
   | { estado: "pronto"; historico: MotobombaHistorico }
 
-/** Página de uma motobomba: rota /motobombas/:codigo (o código identifica a motobomba). */
 export function MotobombaPage() {
   const { codigo = "" } = useParams()
   return <Tela key={codigo} codigo={codigo} />

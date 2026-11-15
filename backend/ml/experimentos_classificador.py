@@ -1,30 +1,3 @@
-"""
-Etapa 4 -- experimentos para decidir o classificador "de verdade" do
-sistema, depois que o classificador de 3 classes original (Bobinagem /
-Rolamento / Outras, ver treinar_classificador.py) saiu com recall 0 em
-Rolamento e Outras.
-
-Experimento A: mesmas 3 classes, mas com oversampling das classes
-minoritarias DENTRO de cada fold de treino do StratifiedGroupKFold (nunca
-antes do split, pra nao vazar a mesma foto duplicada pro treino e pro
-teste). Oversampling por duplicacao simples (sem adicionar imbalanced-learn
-como dependencia nova).
-
-Experimento B: classificador binario Bobinagem vs Nao_bobinagem (Rolamento
-+ Outras agrupados), sem oversampling, so class_weight="balanced" (mesma
-receita do classificador original, com 2 classes em vez de 3).
-
-Ambos avaliados com StratifiedGroupKFold(5) por rat_numero, agregando
-probabilidades por RAT (media das fotos) do mesmo jeito que
-treinar_classificador.py. Salva:
-- backend/ml/models/classificador_falha_experimento_a.joblib
-- backend/ml/models/classificador_falha_experimento_b.joblib
-(NAO sobrescreve classificador_falha.joblib, que continua sendo o "antes".)
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/experimentos_classificador.py
-"""
-
 from pathlib import Path
 
 import joblib
@@ -56,9 +29,6 @@ def agregar_por_rat(rat_numeros, probas, classes):
 
 
 def oversample_por_duplicacao(X_treino: np.ndarray, y_treino: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Duplica (com reposicao) as linhas das classes minoritarias ate
-    igualar a contagem da classe majoritaria, usando SO os indices do
-    fold de treino atual."""
     classes, contagens = np.unique(y_treino, return_counts=True)
     alvo = contagens.max()
 
@@ -87,7 +57,7 @@ def avaliar(df, X, y, grupos, classes_ordem, usar_oversampling: bool):
 
         if usar_oversampling:
             X_treino, y_treino = oversample_por_duplicacao(X_treino, y_treino)
-            clf = LogisticRegression(max_iter=2000)  # classes ja balanceadas via oversampling
+            clf = LogisticRegression(max_iter=2000)
         else:
             clf = LogisticRegression(class_weight="balanced", max_iter=2000)
 

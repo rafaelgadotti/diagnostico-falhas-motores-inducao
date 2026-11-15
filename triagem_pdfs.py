@@ -1,20 +1,9 @@
-"""
-Triagem dos Laudos Tecnicos (RATs) da Famac Motobombas.
-
-Le cada PDF em dados/rats_brutos/, extrai numero da RAT, relato, fotos e
-decisao de garantia, classifica em um bucket (ACEITO/REVISAR/ESCANEADO/
-REJEITADO) e gera dados/manifest.csv com o resumo.
-
-Uso:
-    backend/.venv/Scripts/python.exe triagem_pdfs.py
-"""
-
 import csv
 import json
 import re
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 
 RAIZ = Path(__file__).parent
 PDFS_DIR = RAIZ / "dados" / "rats_brutos"
@@ -22,8 +11,8 @@ FOTOS_DIR = RAIZ / "dados" / "fotos_brutas"
 MANIFEST_PATH = RAIZ / "dados" / "manifest.csv"
 LEXICO_PATH = RAIZ / "lexico_motores.json"
 
-MIN_CHARS_TEXTO = 30  # abaixo disso, consideramos que o PDF nao tem camada de texto (escaneado)
-JANELA_NEGACAO_CHARS = 20  # quantos caracteres antes de uma frase positiva de garantia procuramos uma negacao
+MIN_CHARS_TEXTO = 30
+JANELA_NEGACAO_CHARS = 20
 
 
 def carregar_lexico() -> dict:
@@ -71,8 +60,6 @@ def extrair_relato(texto: str, lexico: dict) -> str:
 
 
 def normalizar_texto(texto: str) -> str:
-    """Remove quebras de linha (inclusive hifenizacao de fim de linha) para permitir
-    busca de frases que o PyMuPDF extrai quebradas em varias linhas."""
     sem_hifen = re.sub(r"-\s*\n\s*", "", texto)
     return re.sub(r"\s+", " ", sem_hifen).lower()
 
@@ -87,8 +74,6 @@ def extrair_garantia(texto: str, lexico: dict) -> str:
     if any(frase in texto_normalizado for frase in lexico["garantia"]["negativo"]):
         return "Não"
 
-    # Uma frase positiva so vale como "Sim" se nao vier logo depois de uma negacao
-    # ("nao se caracteriza garantia", "nao sera coberto pela garantia").
     negacoes = lexico["garantia"]["negacoes"]
     achou_negada = False
     for frase in lexico["garantia"]["positivo"]:
@@ -195,7 +180,7 @@ def processar_pdf(caminho_pdf: Path, lexico: dict) -> dict:
         "qtd_fotos_extraidas": qtd_fotos,
         "garantia_procedente": garantia,
         "motivo_bucket": motivo,
-        "_relato": relato,  # não vai pro manifest; util para inspecao manual
+        "_relato": relato,
     }
 
 

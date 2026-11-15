@@ -1,25 +1,3 @@
-"""Limpeza dos dados de teste do banco local (ocorrências e tudo o que pertence a elas).
-
-Uso (dentro de backend/, com o venv ativado):
-
-    python limpar_dados_teste.py                      # simulação: lista tudo, NÃO apaga nada
-    python limpar_dados_teste.py --ids 4,5,6          # simulação só dessas ocorrências
-    python limpar_dados_teste.py --confirmar 4,5,6 --backup-feito
-    python limpar_dados_teste.py --confirmar 4,5,6 --backup-feito --incluir-motores
-
-Por padrão o script só lê o banco. Para apagar é preciso informar os ids em --confirmar, ter feito
-backup (--backup-feito; o comando pg_dump pronto é exibido pelo script) e digitar SIM.
-
-O que é apagado com --confirmar, para cada ocorrência informada, numa transação só:
-casos_historicos dos laudos dela, laudos, pre_diagnosticos, evidencias, logs_auditoria ligados a
-ela e a própria ocorrência. Depois do commit: a pasta uploads/<id>/, o PDF do laudo e os arquivos
-de evidência fora dessa pasta que nenhuma outra evidência usa.
-Com --incluir-motores, também o motor cujas ocorrências foram TODAS informadas (fica sem nenhuma).
-
-Nunca apaga usuários, tipos_falha, nem nada de ocorrências que não foram informadas. A saída não
-mostra nome de cliente nem relato: só ids, código da motobomba, OP, datas e contagens.
-"""
-
 import argparse
 import shutil
 import sys
@@ -40,20 +18,13 @@ UPLOADS_DIR = BASE_DIR / "uploads"
 PASTA_BACKUP = Path(r"D:\diagnostico-motores-dados\backups")
 
 
-# ---------------------------------------------------------------- identificação de dados de teste
-
-
 def motivo_motor_teste(m: models.Motor) -> str | None:
-    """Indício de que o motor é de teste (None = nenhum indício)."""
     codigo, op = m.codigo_produto_famac or "", m.numero_op or ""
     if codigo.startswith("9999") or op.startswith("999"):
         return "código/OP de teste (9999.*)"
     if not codigo and not op:
         return "motor antigo sem código e OP (fase de desenvolvimento)"
     return None
-
-
-# ---------------------------------------------------------------- levantamento (só leitura)
 
 
 @dataclass
@@ -82,7 +53,6 @@ def _arquivo_de(caminho_relativo: str | None) -> Path | None:
 
 
 def levantar(db: Session, ids: list[int] | None) -> tuple[list[Item], list[models.Motor]]:
-    """Ocorrências (todas, ou só `ids`) com tudo o que pertence a cada uma."""
     consulta = select(models.Ocorrencia).order_by(models.Ocorrencia.id)
     if ids is not None:
         consulta = consulta.where(models.Ocorrencia.id.in_(ids))
@@ -109,8 +79,6 @@ def levantar(db: Session, ids: list[int] | None) -> tuple[list[Item], list[model
             select(func.count()).select_from(models.LogAuditoria).where(models.LogAuditoria.ocorrencia_id == o.id)
         )
 
-        # Arquivos: a pasta da ocorrência, os PDFs dos laudos e evidências gravadas fora da pasta
-        # (como as de exemplo do seed), estas só se nenhuma evidência de outra ocorrência as usa.
         pasta = UPLOADS_DIR / str(o.id)
         if pasta.is_dir():
             item.arquivos += sorted(p for p in pasta.rglob("*") if p.is_file())
@@ -133,7 +101,6 @@ def levantar(db: Session, ids: list[int] | None) -> tuple[list[Item], list[model
                 item.arquivos.append(arquivo)
         itens.append(item)
 
-    # Motores que ficariam sem nenhuma ocorrência.
     motores_ids = {i.ocorrencia.motor_id for i in itens}
     orfaos = []
     for motor_id in sorted(motores_ids):
@@ -145,9 +112,6 @@ def levantar(db: Session, ids: list[int] | None) -> tuple[list[Item], list[model
         if restantes == 0:
             orfaos.append(db.get(models.Motor, motor_id))
     return itens, orfaos
-
-
-# ---------------------------------------------------------------- saída
 
 
 def _data(valor: datetime | None) -> str:
@@ -169,7 +133,6 @@ def imprimir(
     simulacao_geral: bool,
     itens_contagem: list[Item] | None = None,
 ) -> None:
-    """Lista `itens`; as contagens usam `itens_contagem` (padrão: os mesmos itens)."""
     contar = itens if itens_contagem is None else itens_contagem
     if simulacao_geral:
         print("\n== Motores ==")
@@ -239,11 +202,7 @@ def imprimir_backup() -> None:
     print("  Para restaurar: pg_restore -h <host> -U <usuario> -d <banco> --clean <arquivo .dump>")
 
 
-# ---------------------------------------------------------------- apagamento
-
-
 def apagar(db: Session, itens: list[Item], orfaos: list[models.Motor], incluir_motores: bool) -> list[Path]:
-    """Apaga na ordem das chaves estrangeiras, numa transação só. Devolve os arquivos a remover."""
     ids = [i.ocorrencia.id for i in itens]
     laudos_ids = [la.id for i in itens for la in i.laudos]
     arquivos = [p for i in itens for p in i.arquivos]
@@ -282,9 +241,6 @@ def remover_arquivos(caminhos: list[Path]) -> None:
             print(f"  FALHA ao remover {_relativo(p)}: {erro}")
 
 
-# ---------------------------------------------------------------- linha de comando
-
-
 def _ids(texto: str) -> list[int]:
     try:
         ids = sorted({int(x) for x in texto.split(",") if x.strip()})
@@ -296,7 +252,6 @@ def _ids(texto: str) -> list[int]:
 
 
 def main() -> None:
-    # Acentos legíveis também quando a saída vai para um pipe ou terminal que não é UTF-8.
     for fluxo in (sys.stdout, sys.stderr):
         if hasattr(fluxo, "reconfigure"):
             fluxo.reconfigure(encoding="utf-8")
@@ -319,7 +274,6 @@ def main() -> None:
                 if faltando:
                     print(f"Ocorrências inexistentes ignoradas: {faltando}")
             if args.ids is None:
-                # Lista tudo; as contagens e os motores órfãos consideram só as marcadas como teste.
                 candidatos = [i.ocorrencia.id for i in itens if i.motivo]
                 itens_teste, orfaos = levantar(db, candidatos) if candidatos else ([], [])
                 imprimir(itens, orfaos, db, simulacao_geral=True, itens_contagem=itens_teste)

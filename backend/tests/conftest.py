@@ -1,18 +1,3 @@
-"""Fixtures de teste.
-
-BANCO SEPARADO: os testes rodam SOMENTE no banco indicado por DATABASE_URL_TESTE (ex.:
-diagnostico_motores_teste), nunca no banco de desenvolvimento. O bloco logo abaixo recusa rodar se
-a variável não existir, se apontar para o mesmo banco de DATABASE_URL ou se o nome do banco não
-terminar em "_teste". Depois de validar, ele troca a URL do sistema pela do banco de teste ANTES de
-qualquer outro módulo ser carregado: assim, nenhum trecho de código dos testes consegue abrir
-conexão com o banco real. As tabelas do banco de teste são criadas pelas migrações (alembic).
-
-Cada teste roda dentro de uma transação externa que é desfeita no fim. A Session usa
-join_transaction_mode="create_savepoint": o commit() dos endpoints só libera um savepoint e nada
-chega a ser gravado de verdade. UPLOADS_DIR aponta para uma pasta temporária.
-Os testes não carregam os modelos de IA; as linhas de pre_diagnosticos são inseridas direto.
-"""
-
 import os
 import subprocess
 import sys
@@ -30,23 +15,19 @@ _HOSTS_LOCAIS = {None, "", "localhost", "127.0.0.1", "::1"}
 
 
 def _recusar(motivo: str) -> None:
-    """Recusa rodar ao carregar este arquivo: mostra só a mensagem (sem traceback e sem senha)."""
     sys.exit(f"\nTESTES RECUSADOS: {motivo}\n")
 
 
 def _recusar_na_execucao(motivo: str) -> None:
-    """Igual a _recusar, mas para fixtures (onde sys.exit viraria apenas um erro de teste)."""
     pytest.exit(f"\n\nTESTES RECUSADOS: {motivo}\n", returncode=2)
 
 
 def _servidor(url) -> tuple:
-    """(host, porta) normalizados: localhost, 127.0.0.1 e ::1 contam como o mesmo servidor."""
     host = "local" if url.host in _HOSTS_LOCAIS else url.host.lower()
     return host, url.port or 5432
 
 
 def _usar_somente_o_banco_de_teste() -> None:
-    """Valida DATABASE_URL_TESTE e faz o sistema inteiro usar o banco de teste neste processo."""
     bruta = (settings.database_url_teste or "").strip()
     if not bruta:
         _recusar(
@@ -72,13 +53,11 @@ def _usar_somente_o_banco_de_teste() -> None:
             f"'{SUFIXO_BANCO_TESTE}' (ex.: diagnostico_motores_teste). Trava de segurança para "
             "nunca rodar os testes num banco com dados de verdade."
         )
-    # A partir daqui, "o banco do sistema" é o de teste: database.py, alembic e os testes usam este.
     settings.database_url = bruta
 
 
 _usar_somente_o_banco_de_teste()
 
-# Só depois da troca da URL (acima) os demais módulos do projeto podem ser importados.
 import uuid  # noqa: E402
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -99,7 +78,6 @@ def _ocultar_senha(texto_: str) -> str:
 
 @pytest.fixture(scope="session", autouse=True)
 def _banco_de_teste():
-    """Confirma que a conexão é mesmo com o banco de teste e deixa o esquema em dia (migrações)."""
     nome = make_url(settings.database_url).database
     como_criar = f'psql -U postgres -h localhost -c "CREATE DATABASE {nome};"'
     try:
@@ -112,7 +90,6 @@ def _banco_de_teste():
         )
     if not atual.endswith(SUFIXO_BANCO_TESTE):
         _recusar_na_execucao(f"conectado a '{atual}', que não termina em '{SUFIXO_BANCO_TESTE}'. Nada foi executado.")
-    # As migrações rodam num processo à parte, com DATABASE_URL apontando para o banco de teste.
     resultado = subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=Path(__file__).resolve().parents[1],
@@ -240,7 +217,6 @@ def nova_ocorrencia(db, motor, tecnico):
 
 @pytest.fixture()
 def tipos(db):
-    """Tipos de falha existentes (criados dentro da transação se ainda não existirem)."""
     saida = {}
     for nome, categoria in (
         ("Bobinagem/Estator", models.CategoriaFalha.eletrica),

@@ -77,7 +77,6 @@ function normalizar(texto: string): string {
     .toLowerCase()
 }
 
-// Para o código da motobomba: 41211006 e 4121.1006 devem achar a mesma motobomba.
 function semPontuacao(texto: string): string {
   return texto.replace(/[.\s]/g, "")
 }
@@ -90,7 +89,6 @@ type Carga =
 export function OcorrenciasPage({ perfil }: { perfil: PerfilUsuario }) {
   const navigate = useNavigate()
   const location = useLocation()
-  // Aviso vindo de outra tela (ex.: ocorrência excluída); some ao recarregar a página.
   const [avisoRecebido] = useState<string | null>(
     () => (location.state as { aviso?: string } | null)?.aviso ?? null
   )

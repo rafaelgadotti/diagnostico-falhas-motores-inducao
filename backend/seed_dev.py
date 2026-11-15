@@ -1,9 +1,3 @@
-"""Seed de desenvolvimento: tipos de falha e evidencias de teste.
-
-Idempotente: cada tabela so recebe dados se estiver vazia.
-Uso: python seed_dev.py (com o venv ativado, dentro de backend/)
-"""
-
 from sqlalchemy import func, select
 
 import models
@@ -39,16 +33,10 @@ EVIDENCIAS = [
 
 
 def tabela_vazia(db, modelo) -> bool:
-    """True se a tabela não tem nenhuma linha."""
     return db.scalar(select(func.count()).select_from(modelo)) == 0
 
 
 def semear(db) -> tuple[int, int]:
-    """Insere os dados de desenvolvimento na sessão (sem commit). Devolve (tipos, evidências).
-
-    As evidências de exemplo só entram para ocorrências que existem: num banco novo (sem
-    ocorrências) elas são puladas, em vez de falhar e desfazer também os tipos de falha.
-    """
     inseridos_tipos = 0
     inseridas_evidencias = 0
     if tabela_vazia(db, models.TipoFalha):

@@ -51,7 +51,6 @@ function App() {
           <Route path="/motobombas" element={<MotobombasPage />} />
           <Route path="/motobombas/:codigo" element={<MotobombaPage />} />
           <Route path="/relatorios" element={<DashboardPage />} />
-          {/* Endereço antigo da tela de relatórios. */}
           <Route path="/dashboard" element={<Navigate to="/relatorios" replace />} />
           <Route path="/historico" element={<HistoricoPage />} />
           <Route path="/historico/:numero" element={<LaudoPage />} />

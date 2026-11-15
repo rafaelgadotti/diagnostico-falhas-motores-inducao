@@ -42,7 +42,7 @@ import sys
 import warnings
 from pathlib import Path
 
-import fitz  # pymupdf
+import fitz
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -51,7 +51,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.neighbors import NearestNeighbors
 
 RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ))  # categorizar_rats.py e triagem_*.py ficam na raiz do projeto
+sys.path.insert(0, str(RAIZ))
 
 from categorizar_rats import (  # noqa: E402
     CATEGORIAS_LOTE1_PATH,
@@ -83,12 +83,11 @@ MODELOS_COM_NOTA = ("(3) TF-IDF + LogReg", "(4) kNN cosseno")
 
 N_DOBRAS = 5
 SEMENTE = 42
-K_VIZINHOS = 5  # vizinhos usados na nota do kNN (a previsao usa so o mais proximo)
+K_VIZINHOS = 5
 N_EXEMPLOS = 8
 
 
 def rotulos_por_regras(texto: str, regras: dict, lexico_motores: dict) -> tuple[set[str], bool]:
-    """Categorias detectadas pelas regras e se o texto ficou dentro do escopo."""
     resultado = categorizar(texto, regras, lexico_motores)
     detectadas = set(filter(None, resultado["categorias_detectadas"].split("|")))
     return detectadas, resultado["fora_de_escopo_bomba"] == "não"
@@ -153,7 +152,6 @@ def universo_constatacao(regras: dict, lexico: dict) -> list[dict]:
 
 
 def prever_fora_da_dobra(registros: list[dict]) -> tuple[dict, dict, np.ndarray]:
-    """Devolve previsoes[modelo][i, rotulo], notas[modelo][i, rotulo] e a dobra de cada RAT."""
     textos = np.array([preprocessar(r["relato_bruto"]) for r in registros])
     y = np.array([r["y"] for r in registros])
     grupos = np.array([r["rat"] for r in registros])
@@ -168,7 +166,7 @@ def prever_fora_da_dobra(registros: list[dict]) -> tuple[dict, dict, np.ndarray]
     divisor = StratifiedGroupKFold(n_splits=N_DOBRAS, shuffle=True, random_state=SEMENTE)
     for numero, (treino, teste) in enumerate(divisor.split(textos, estrato, grupos)):
         dobra[teste] = numero
-        vetorizador = TfidfVectorizer(ngram_range=(1, 1))  # mesma configuracao da Etapa 5
+        vetorizador = TfidfVectorizer(ngram_range=(1, 1))
         x_treino = vetorizador.fit_transform(textos[treino])
         x_teste = vetorizador.transform(textos[teste])
 
@@ -191,7 +189,6 @@ def prever_fora_da_dobra(registros: list[dict]) -> tuple[dict, dict, np.ndarray]
 
 
 def metricas(y_real: np.ndarray, y_previsto: np.ndarray, nota: np.ndarray | None) -> list[float]:
-    """[precisao, recall, F1, ROC-AUC]; nan quando nao da para calcular."""
     if len(y_real) == 0:
         return [np.nan] * 4
     p, r, f1, _ = precision_recall_fscore_support(y_real, y_previsto, average="binary", zero_division=0)
@@ -219,7 +216,7 @@ def imprimir_recorte(titulo: str, mascara: np.ndarray, y: np.ndarray, previsoes:
                 m = mascara & (dobra == numero)
                 por_dobra.append(metricas(y[m, j], previsoes[modelo][m, j], None if nota is None else nota[m]))
             with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RuntimeWarning)  # dobra sem as duas classes -> nan
+                warnings.simplefilter("ignore", RuntimeWarning)
                 media, desvio = np.nanmean(por_dobra, axis=0), np.nanstd(por_dobra, axis=0)
             celulas = [
                 "–" if np.isnan(agregado[k]) else f"{media[k]:.3f} ± {desvio[k]:.3f} (agr. {agregado[k]:.3f})"

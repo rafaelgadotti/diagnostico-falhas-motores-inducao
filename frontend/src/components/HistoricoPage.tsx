@@ -35,7 +35,6 @@ export function HistoricoPage() {
   const [carga, setCarga] = useState<Carga>({ estado: "carregando" })
   const [tentativa, setTentativa] = useState(0)
 
-  // A busca vai para o backend (parâmetro q) depois de uma pausa na digitação.
   useEffect(() => {
     const t = setTimeout(() => setTermo(busca.trim()), ESPERA_BUSCA_MS)
     return () => clearTimeout(t)

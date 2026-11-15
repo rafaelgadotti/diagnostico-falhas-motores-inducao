@@ -16,10 +16,9 @@ def test_laudos_lista_e_busca(client, motor, nova_ocorrencia, h_analista, h_tecn
     l1 = client.post(f"/ocorrencias/{o1.id}/laudo", json=corpo(tipos["Rolamento"]), headers=h_analista).json()
     l2 = client.post(f"/ocorrencias/{o2.id}/laudo", json=corpo(tipos["Bobinagem/Estator"], True), headers=h_analista).json()
 
-    r = client.get("/laudos", headers=h_tecnico)  # qualquer perfil logado lê
+    r = client.get("/laudos", headers=h_tecnico)
     assert r.status_code == 200
     numeros = [i["numero_laudo"] for i in r.json()]
-    # mais recente primeiro
     assert numeros.index(l2["numero_laudo"]) < numeros.index(l1["numero_laudo"])
     item = next(i for i in r.json() if i["numero_laudo"] == l1["numero_laudo"])
     assert item == {
@@ -41,8 +40,6 @@ def test_laudos_lista_e_busca(client, motor, nova_ocorrencia, h_analista, h_tecn
 
     assert busca(l1["numero_laudo"]) == {l1["numero_laudo"]}
     assert {l1["numero_laudo"], l2["numero_laudo"]} <= busca(motor.numero_op)
-    # código da bomba com ou sem ponto
     assert {l1["numero_laudo"], l2["numero_laudo"]} <= busca("90000001")
     assert {l1["numero_laudo"], l2["numero_laudo"]} <= busca("9000.0001")
-    # curingas do LIKE são tratados como texto
     assert busca("%") == set()

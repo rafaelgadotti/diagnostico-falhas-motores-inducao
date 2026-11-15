@@ -1,15 +1,3 @@
-"""Inferência da IA de pré-diagnóstico (texto TF-IDF + fotos CLIP), para uso pela API.
-
-Carrega os modelos UMA vez, de forma preguiçosa (primeira chamada), só do disco
-(local_files_only). Os artefatos vêm de settings.modelos_dir; o CLIP, de settings.hf_home_ia.
-Cobre apenas Bobinagem/Estator e Rolamento. Nunca devolve nem guarda o texto do relato.
-
-O pré-processamento da foto replica a classe Clip de extrair_features_v2.py:
-CLIPImageProcessor.from_pretrained(<id>) (revisão "main" do cache, onde está o
-preprocessor_config.json), get_image_features em fp32, SEM normalizar o vetor (o
-StandardScaler do pipeline salvo faz a padronização).
-"""
-
 import json
 import logging
 import os
@@ -23,7 +11,7 @@ from ml.pre_texto import preprocessar
 logger = logging.getLogger(__name__)
 
 VERSAO_FOTO_ESPERADA = "foto-clip-v2b"
-ROTULOS = ("bobinagem_estator", "rolamento")  # nomes na API
+ROTULOS = ("bobinagem_estator", "rolamento")
 _ROTULO_DATASET = {"bobinagem_estator": "tem_bobinagem_estator", "rolamento": "tem_rolamento"}
 NOME_TIPO_FALHA = {"bobinagem_estator": "Bobinagem/Estator", "rolamento": "Rolamento"}
 MIN_CARACTERES_RELATO = 10
@@ -59,7 +47,6 @@ def _carregar() -> dict:
                 f"Versão do modelo de foto inesperada: {meta.get('versao_foto')!r} (esperada {VERSAO_FOTO_ESPERADA!r})."
             )
 
-        # O cache do Hugging Face precisa estar definido ANTES de importar transformers.
         os.environ["HF_HOME"] = str(settings.hf_home_ia)
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
         os.environ["HF_HUB_OFFLINE"] = "1"
@@ -80,7 +67,7 @@ def _carregar() -> dict:
                 .eval()
                 .to(dispositivo)
             )
-        except Exception as erro:  # arquivo corrompido, cache do CLIP ausente etc.
+        except Exception as erro:
             raise ModelosIndisponiveis(f"Falha ao carregar os modelos: {type(erro).__name__}: {erro}") from erro
 
         _estado = {
@@ -106,7 +93,6 @@ def _carregar() -> dict:
 
 
 def carregar() -> dict:
-    """Força o carregamento (ou levanta ModelosIndisponiveis) e devolve o estado."""
     return _carregar()
 
 
@@ -116,7 +102,6 @@ def versoes() -> tuple[str, str]:
 
 
 def vetores_clip(imagens: list) -> "object":
-    """Vetores get_image_features (float32, não normalizados) de uma lista de imagens PIL RGB."""
     e = _carregar()
     torch = e["torch"]
     with _trava_uso, torch.inference_mode():
@@ -134,7 +119,6 @@ def analisar_texto(relato: str | None) -> dict:
     if not preparado:
         return indisponivel("O relato não tem termos aproveitáveis.")
     vetor = e["tfidf"].transform([preparado])
-    # TF-IDF já sai normalizado (L2): o produto escalar é o cosseno.
     sims = (e["matriz"] @ vetor.T).toarray().ravel()
     vizinhos = sims.argsort()[::-1][:K_VIZINHOS]
     if sims[vizinhos[0]] < settings.limiar_texto_sim_min:
@@ -162,7 +146,7 @@ def analisar_fotos(caminhos: list) -> dict:
         try:
             with Image.open(caminho) as arquivo:
                 imagens.append(ImageOps.exif_transpose(arquivo).convert("RGB"))
-        except Exception as erro:  # foto ilegível: segue com as demais
+        except Exception as erro:
             logger.warning("Foto ignorada pela IA (%s): %s", Path(caminho).name, type(erro).__name__)
             continue
     if not imagens:
@@ -176,15 +160,6 @@ def analisar_fotos(caminhos: list) -> dict:
 
 
 def combinar_fontes(texto: dict, foto: dict) -> dict | None:
-    """Regra PROVISÓRIA de sugestão (limiares ainda não calibrados).
-
-    Um rótulo é "indicado" por uma fonte quando texto >= LIMIAR_TEXTO ou foto >= LIMIAR_FOTO.
-    Só há pré-seleção quando as DUAS fontes estão disponíveis e indicam o MESMO rótulo; se os dois
-    rótulos forem indicados pelas duas, os dois são sugeridos (a motobomba pode ter as duas falhas),
-    e o de maior média é o principal. Se só uma fonte indica, ou se elas divergem, não há
-    pré-seleção (os scores de cada fonte continuam sendo devolvidos).
-    Confiança = média dos dois scores do rótulo. "todos" traz os indicados, do maior para o menor.
-    """
     if not (texto.get("disponivel") and foto.get("disponivel")):
         return None
     indicados = [

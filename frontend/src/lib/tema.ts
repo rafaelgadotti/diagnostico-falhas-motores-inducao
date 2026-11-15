@@ -2,7 +2,6 @@ export type Tema = "claro" | "escuro"
 
 const STORAGE_KEY = "famac.tema"
 
-// Sem escolha salva (ou localStorage indisponível) = escuro, como sempre foi.
 export function lerTema(): Tema {
   try {
     return localStorage.getItem(STORAGE_KEY) === "claro" ? "claro" : "escuro"

@@ -1,5 +1,3 @@
-"""Configuração por ambiente: CORS_ORIGINS e pastas padrão dos modelos de IA."""
-
 import config
 
 

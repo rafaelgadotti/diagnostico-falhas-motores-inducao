@@ -39,7 +39,6 @@ from pathlib import Path
 
 DADOS_EXTERNOS = Path("D:/diagnostico-motores-dados")
 CACHE_MODELOS = DADOS_EXTERNOS / "cache_modelos"
-# precisa valer antes de importar torch/transformers, que leem estas variaveis ao carregar
 os.environ["HF_HOME"] = str(CACHE_MODELOS)
 os.environ["TORCH_HOME"] = str(CACHE_MODELOS)
 
@@ -59,11 +58,7 @@ LOG_PATH = FEATURES_DIR / "extracao_log.json"
 
 SEPARADOR_FOTOS = "|"
 LOTE_INICIAL = 32
-LOTES_MENORES = (16, 8)  # tentados, nesta ordem, se faltar memoria na GPU
-# O ramo principal do CLIP so tem os pesos em pytorch_model.bin, e o transformers
-# se recusa a abrir .bin com torch < 2.6 (CVE-2025-32434). Esta revisao e a
-# conversao dos mesmos pesos para safetensors feita pelo SFconvertbot da Hugging
-# Face (pull request 27 do repositorio do modelo), fixada pelo hash do commit.
+LOTES_MENORES = (16, 8)
 CLIP_REVISAO_SAFETENSORS = "bf8895cff1da285aa497db31204d14464adcaa7c"
 COLUNAS_INDICE = ["rat", "lote", "caminho", "largura", "altura", "bytes", "legivel", "erro"]
 
@@ -144,7 +139,6 @@ def ja_extraido(nome: str, caminhos_legiveis: list[str]) -> bool:
 
 
 def extrair_com_recuo(extrator, imagens: list[Image.Image], estado: dict) -> np.ndarray:
-    """Roda o extrator no lote; se faltar memoria na GPU, reduz o lote dele e tenta de novo."""
     while True:
         tamanho = estado["lote"]
         try:
@@ -204,7 +198,6 @@ def main() -> None:
     log = {"ambiente": ambiente(dispositivo), "fotos_no_dataset": len(fotos), "lote_inicial": args.lote, "decisoes": [], "modelos": {}}
     print(f"Dispositivo: {dispositivo} | fotos no dataset: {len(fotos)}", flush=True)
 
-    # um indice anterior so vale se for das mesmas fotos, na mesma ordem
     indice = ler_indice()
     if indice is not None and [l["caminho"] for l in indice] != [f["caminho"] for f in fotos]:
         log["decisoes"].append("índice anterior não bate com o dataset atual; todos os modelos serão extraídos de novo")
@@ -214,7 +207,6 @@ def main() -> None:
     for classe in EXTRATORES:
         if indice is not None and ja_extraido(classe.nome, [l["caminho"] for l in indice if l["legivel"] == "1"]):
             print(f"{classe.nome}: já extraído e batendo com o índice, pulado", flush=True)
-            # mantem o registro (tempo, fotos) da execucao em que o modelo foi extraido
             log["modelos"][classe.nome] = log_anterior.get("modelos", {}).get(classe.nome, {"situacao": "extraído"})
             log["modelos"][classe.nome]["reaproveitado"] = True
         else:
@@ -228,7 +220,7 @@ def main() -> None:
             extratores.append(extrator)
             estados[classe.nome] = {"lote": args.lote, "decisoes": log["decisoes"], "tempo": time.perf_counter() - inicio, "partes": [], "erro": None}
             print(f"{classe.nome}: carregado em {estados[classe.nome]['tempo']:.1f} s", flush=True)
-        except Exception as erro:  # modelo que nao carrega nao impede os outros
+        except Exception as erro:
             log["modelos"][classe.nome] = {"situacao": f"falhou ao carregar: {type(erro).__name__}: {erro}"}
             print(f"{classe.nome}: FALHOU ao carregar: {erro}", flush=True)
 

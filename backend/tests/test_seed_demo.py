@@ -1,8 +1,3 @@
-"""seed_demo.py: só dados fictícios, só em banco sem ocorrências e só com confirmação digitada.
-
-Tudo dentro da transação desfeita da fixture db; as imagens vão para a pasta temporária `uploads`.
-"""
-
 import pytest
 from PIL import Image
 from sqlalchemy import func, select
@@ -22,13 +17,13 @@ def test_recusa_quando_ja_existem_ocorrencias(db, nova_ocorrencia, uploads, admi
     with pytest.raises(seed_demo.Recusa, match="não está vazia"):
         seed_demo.semear(db, base_dir=main.BASE_DIR)
     assert {m: _contar(db, m) for m in antes} == antes
-    assert not any(uploads.iterdir())  # nenhuma imagem gravada
+    assert not any(uploads.iterdir())
 
 
 def test_recusa_sem_administrador(db, uploads):
     if _contar(db, models.Ocorrencia):
         pytest.skip("banco de teste com ocorrências gravadas fora da transação")
-    db.execute(models.Usuario.__table__.update().values(ativo=False))  # desfeito no fim do teste
+    db.execute(models.Usuario.__table__.update().values(ativo=False))
     with pytest.raises(seed_demo.Recusa, match="criar_admin"):
         seed_demo.semear(db, base_dir=main.BASE_DIR)
     assert not any(uploads.iterdir())
@@ -52,7 +47,6 @@ def test_banco_sem_ocorrencias_recebe_dados_ficticios_com_imagens_validas(db, ad
     assert len(evidencias) == n_imagens
     assert {e.tipo for e in evidencias} == {models.TipoEvidencia.etiqueta_motor, models.TipoEvidencia.foto}
     for e in evidencias:
-        # A API acha o arquivo pelo mesmo caminho relativo que ela mesma grava nos uploads.
         caminho = main._caminho_de_upload(e.caminho_arquivo)
         assert caminho is not None and caminho.parent.name == str(e.ocorrencia_id)
         assert main.tipo_pela_assinatura(caminho.read_bytes()[:12]) == "image/png"

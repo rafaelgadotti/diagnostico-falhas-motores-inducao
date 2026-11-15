@@ -1,16 +1,3 @@
-"""Prepara a revisao dos casos de demonstracao. SOMENTE LEITURA.
-
-Le dados/casos_demo_candidatos.csv e grava, em dados/casos_demo/:
-  - revisao.csv (UTF-8 com BOM): relato com dados pessoais trocados por "[removido]"
-  - revisao_etiquetas_N.png: montagens para o analista conferir codigo/OP
-Consulta o banco SO PARA LEITURA (SELECT em motores) para achar colisoes.
-
-Os RATs dos casos vêm de dados/casos_demo_rats.txt (fora do git; um por linha, linhas
-iniciadas por # são ignoradas) ou de --casos na linha de comando.
-
-Uso (de dentro de backend/): python ml/preparar_revisao_demo.py [--casos 11111,22222,...]
-"""
-
 import argparse
 import csv
 import re
@@ -26,12 +13,10 @@ sys.path.insert(0, str(RAIZ / "backend"))
 CANDIDATOS = RAIZ / "dados" / "casos_demo_candidatos.csv"
 SAIDA_DIR = RAIZ / "dados" / "casos_demo"
 
-# Lista local dos RATs escolhidos (dados de caso real: fica em dados/, fora do git).
 CASOS_RATS = RAIZ / "dados" / "casos_demo_rats.txt"
 
 
 def ler_casos_locais() -> list[str]:
-    """RATs de dados/casos_demo_rats.txt: um por linha; linhas vazias e com # são ignoradas."""
     if not CASOS_RATS.is_file():
         return []
     linhas = CASOS_RATS.read_text(encoding="utf-8").splitlines()
@@ -41,8 +26,6 @@ def ler_casos_locais() -> list[str]:
 REMOVIDO = "[removido]"
 ETIQUETA_OCR = "OCR validado"
 
-# --- remocao de dados pessoais --------------------------------------------------
-# Ordem importa: padroes especificos primeiro. "Na duvida, remove."
 PADROES = [
     ("CNPJ", re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}\s?/\s?\d{4}\s?-?\s?\d{2}\b")),
     ("CPF", re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}\s?-\s?\d{2}\b")),
@@ -53,20 +36,16 @@ PADROES = [
         r"\b(?:rua|r\.|avenida|av\.|rodovia|rod\.|estrada|travessa|alameda|linha|bairro|loteamento|sítio|sitio|fazenda)\s+[^,.;\n]{1,60}(?:,?\s*(?:n[º°o.]*\s*)?\d+[^,.;\n]{0,20})?",
         re.I)),
     ("CEP", re.compile(r"\b\d{5}-?\d{3}\b")),
-    # Sem re.I de proposito: "mecânica" em minúscula é palavra comum, não nome de empresa.
     ("razão social / assistência", re.compile(
         r"\b(?:AT|Assist[êe]ncia T[ée]cnica|ASSIST[ÊE]NCIA T[ÉE]CNICA|Assistente T[ée]cnico|ASSISTENTE T[ÉE]CNICO"
         r"|Auto El[ée]trica|AUTO EL[ÉE]TRICA|Oficina|OFICINA|Com[ée]rcio|COM[ÉE]RCIO)\b[\s:-]*"
         r"(?:[A-ZÀ-Ú0-9][\wÀ-ú.&-]*\s?){1,4}")),
-    # Sufixos societários ("ME" sozinho fica de fora: em caixa alta é o pronome).
     ("razão social / assistência", re.compile(
         r"(?:\b[A-ZÀ-Ú0-9][\wÀ-ú.&-]*\s+){0,5}\b(?:LTDA|EIRELI|EPP|S/A|S\.A\.)(?:\s*-\s*ME)?")),
-    # nomes proprios em texto de caixa mista: 2+ palavras capitalizadas em sequencia
     ("nome próprio", re.compile(
         r"\b[A-ZÀ-Ú][a-zà-ú]{2,}(?:\s+(?:d[aeo]s?|e)\s+|\s+)[A-ZÀ-Ú][a-zà-ú]{2,}(?:\s+(?:d[aeo]s?\s+)?[A-ZÀ-Ú][a-zà-ú]{2,})*")),
 ]
 
-# Palavras comuns que nao devem ser tratadas como nome vindo do PDF.
 PALAVRAS_COMUNS = {
     "motor", "bomba", "motobomba", "rolamento", "rolamentos", "bobina", "cliente", "famac", "ltda",
     "para", "como", "pela", "pelo", "com", "sem", "dos", "das", "uma", "por", "que", "nao", "foi",
@@ -74,7 +53,6 @@ PALAVRAS_COMUNS = {
 
 
 def nomes_do_cliente(texto_pdf: str) -> set[str]:
-    """Tokens de nomes proprios do PDF (cliente, assistente tecnico, revendedor)."""
     nomes = []
     plano = re.sub(r"\s+", " ", texto_pdf)
     for padrao in (
@@ -107,9 +85,6 @@ def pseudonimizar(texto: str, nomes_pdf: set[str]) -> tuple[str, Counter]:
     return saida, contagem
 
 
-# --- imagens -------------------------------------------------------------------
-
-
 def fonte(tamanho: int):
     for nome in ("arial.ttf", "segoeui.ttf", "DejaVuSans.ttf"):
         try:
@@ -133,7 +108,7 @@ def bloco_etiqueta(caso: dict, largura: int = 640) -> Image.Image:
     cabecalho = f"{caso['caso']} | {caso['codigo_ocr'] or 'digitar à mão'} | {caso['op_ocr'] or '—'}"
     img = abrir(caso["foto_etiqueta"]) if caso["foto_etiqueta"] else None
     if img is not None:
-        alt = int(img.height * largura / img.width)  # sempre >= 500 px de largura (amplia se menor)
+        alt = int(img.height * largura / img.width)
         img = img.resize((largura, alt), Image.LANCZOS)
     else:
         img = Image.new("RGB", (largura, 200), (60, 60, 60))
@@ -182,9 +157,6 @@ def juntar_em_colunas(blocos: list[Image.Image], colunas: int, destino: Path):
             tela.paste(b, (c * (larg + 10), y))
         y += max(b.height for b in l) + 10
     tela.save(destino)
-
-
-# --- principal -----------------------------------------------------------------
 
 
 def main():
@@ -244,7 +216,6 @@ def main():
             "avisos_lista": avisos, "todas_fotos": ([r["foto_etiqueta"]] if r["foto_etiqueta"] else []) + outras,
         })
 
-    # inconsistencias de codigo/OP
     validados = [c for c in casos if c["codigo_ocr"]]
     moda = Counter(len(c["op_ocr"]) for c in validados).most_common(1)[0][0] if validados else 6
     for c in validados:
@@ -255,7 +226,6 @@ def main():
         if not c["codigo_ocr"].startswith("4"):
             c["avisos_lista"].append("código fora da faixa 4xxx")
 
-    # colisoes (pares repetidos entre os casos + existentes em motores, so leitura)
     pares = Counter((c["codigo_ocr"], c["op_ocr"]) for c in validados)
     repetidos = {p for p, n in pares.items() if n > 1}
     existentes: dict[tuple[str, str], int] = {}
@@ -284,7 +254,6 @@ def main():
         if par in existentes:
             c["avisos_lista"].append(f"par já existe em motores (id {existentes[par]})")
 
-    # CSV (utf-8-sig)
     colunas = ["caso", "rat", "categoria", "codigo_ocr", "op_ocr", "origem_do_codigo", "relato_original",
                "relato_proposto", "cliente_proposto", "foto_etiqueta", "outras_fotos", "caminho_pdf_original", "avisos"]
     with open(SAIDA_DIR / "revisao.csv", "w", encoding="utf-8-sig", newline="") as f:
@@ -295,7 +264,6 @@ def main():
             linha["avisos"] = "; ".join(c["avisos_lista"])
             w.writerow(linha)
 
-    # montagens: 4 blocos por imagem (2 colunas); casos sem etiqueta mostram todas as fotos
     blocos = [bloco_etiqueta(c) if c["codigo_ocr"] else bloco_todas_as_fotos(c, c["todas_fotos"]) for c in casos]
     com_etiqueta = [(c, b) for c, b in zip(casos, blocos) if c["codigo_ocr"]]
     sem_etiqueta = [b for c, b in zip(casos, blocos) if not c["codigo_ocr"]]
@@ -310,7 +278,6 @@ def main():
         juntar_em_colunas(sem_etiqueta, 1, destino)
         destinos.append(destino)
 
-    # --- saida para o chat (sem nome de cliente)
     print("| caso | rat | categoria | código | OP | fotos | avisos |")
     print("|---|---|---|---|---|---|---|")
     for c in casos:

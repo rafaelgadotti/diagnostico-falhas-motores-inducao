@@ -1,24 +1,3 @@
-"""
-Mede quanto dos rotulos de dados/dataset_v2.csv se apoia em frase hipotetica
-("podendo degradar o isolamento do bobinado", "em alguns casos danificando
-os rolamentos"). So leitura: nao grava dataset nenhum.
-
-Para cada RAT, refaz a categorizacao (regras de categorizar_rats.py) sobre o
-mesmo texto que deu origem ao rotulo -- o relato_bruto ou, na falta dele, o
-texto_constatacao -- depois de descartar as frases que contem um marcador de
-lexico_hipoteticas.json, e compara com o rotulo do dataset.
-
-Mostra:
-- quantas RATs mudam (perdem Bobinagem/Estator, perdem Rolamento ou ficam sem
-  nenhuma das duas), por combinacao de rotulos e por origem_da_categoria, e
-  quantas fotos isso representa;
-- exemplos aleatorios de RATs que mudam, com a frase hipotetica que
-  sustentava o rotulo.
-
-Uso:
-    backend/.venv/Scripts/python.exe backend/ml/medir_hipoteticas.py
-"""
-
 import json
 import random
 import re
@@ -26,7 +5,7 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ))  # categorizar_rats.py e triagem_*.py ficam na raiz do projeto
+sys.path.insert(0, str(RAIZ))
 
 from categorizar_rats import (  # noqa: E402
     SEPARADOR_FRASE,
@@ -66,7 +45,6 @@ def rotulos(texto: str, regras: dict, lexico_motores: dict) -> list[int]:
 
 
 def analisar(linha: dict, marcador: re.Pattern, regras: dict, lexico_motores: dict) -> dict | None:
-    """Devolve a mudanca de rotulo da RAT sem as frases hipoteticas, ou None se nao muda."""
     texto = linha["relato_bruto"] or linha["texto_constatacao"]
     todas = frases(re.sub(r"\s+", " ", texto))
     hipoteticas = [f for f in todas if marcador.search(sem_acento(f.lower()))]
@@ -84,7 +62,6 @@ def analisar(linha: dict, marcador: re.Pattern, regras: dict, lexico_motores: di
     else:
         mudanca = f"perde {ROTULOS[perdidos[0]][1]}" if perdidos else "ganha rótulo"
 
-    # a frase hipotetica que sustentava (um dos) rotulos perdidos
     sustentava = next(
         (f for f in hipoteticas if any(rotulos(f, regras, lexico_motores)[j] for j in perdidos)), hipoteticas[0]
     )

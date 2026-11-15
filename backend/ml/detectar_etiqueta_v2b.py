@@ -1,9 +1,3 @@
-"""Detector visual de etiqueta (zero-shot CLIP sobre os vetores ja extraidos) + revalidacao
-e retreino do modelo de foto (foto-clip-v2b). Nao roda o CLIP nas imagens; so calcula os
-vetores de texto dos prompts. Sem rede (local_files_only). Nao falha em silencio: qualquer
-erro interrompe o script.
-"""
-
 import csv
 import json
 import os
@@ -77,7 +71,6 @@ def scores_zero_shot(feats: np.ndarray, meta: dict) -> np.ndarray:
 
 
 def grade(itens, caminho_png, prefixo, rng_seed):
-    """itens: lista de (caminho, rat, regra, score). Escreve a grade e devolve [(id, caminho, rat, regra, score)]."""
     try:
         fonte = ImageFont.truetype("arial.ttf", 26)
     except OSError:
@@ -138,7 +131,6 @@ def main() -> None:
     caminhos = list(fotos["caminho"])
     rats = fotos["rat"]
 
-    # 1. detector
     score = scores_zero_shot(feats, meta)
     marcado_ocr, _, _ = t2.marcar_etiquetas(caminhos)
     ocr = np.array([marcado_ocr[c] for c in caminhos])
@@ -188,7 +180,6 @@ def main() -> None:
             w.writerow([i, c, r, g, f"{s:.4f}"])
     print("detector:", json.dumps(det, ensure_ascii=False), flush=True)
 
-    # 2. validacao
     nao_et = ~marc
     idx = np.where(nao_et)[0]
     xn = feats[idx] / np.linalg.norm(feats[idx], axis=1, keepdims=True)
@@ -221,7 +212,6 @@ def main() -> None:
             g[{(1, 0): "só Bobinagem/Estator", (0, 1): "só Rolamento", (1, 1): "ambos"}.get((b, r), "nenhum")].append(p)
         grupos[u] = {k: (len(v), float(np.mean(v))) for k, v in g.items()}
 
-    # treino final (variante ii)
     mv = mascaras["ii"]
     fv = t2.construir(fotos, mv)
     modelos = {k: make_pipeline(StandardScaler(), LogisticRegression(C=t2.C, class_weight="balanced", max_iter=vf.MAX_ITER)).fit(feats[mv], fv["y"][k]) for k in ROTULOS}
@@ -251,7 +241,6 @@ def main() -> None:
     })
     (SAIDA_MOD / "metadata.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 4. relatorio (acrescenta a secao v2b e a limitacao; o relatorio anterior fica em relatorio_modelos_v2a.md)
     fm = t2.fmt
     L = ["## Atualização v2b: detector visual de etiqueta e retreino", "",
          f"Gerado em {meta['data']}. Modelo da foto: **{VERSAO_FOTO}** (o anterior foi guardado como foto_clip_v2a.joblib / metadata_v2a.json; o relatório anterior, em relatorio_modelos_v2a.md).", "",
