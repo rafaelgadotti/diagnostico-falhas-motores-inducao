@@ -1,46 +1,49 @@
-# Python
+# --- Python --------------------------------------------------------------------------------
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 
-# Node
+# --- Node / frontend -----------------------------------------------------------------------
 node_modules/
 dist/
 
-# Ambiente
+# --- Ambiente e segredos -------------------------------------------------------------------
+# .env e variantes (.env.local, .env.production...) em qualquer pasta; os modelos .env.example
+# do backend e do frontend continuam versionados.
 .env
+.env.*
+!.env.example
+*.local
 
-# Dados sensíveis do projeto
-uploads/
-*.db
-
-# Sistema
-.DS_Store
-Thumbs.db
-
-notas-projeto/
-
-# Dados sensíveis do projeto
-uploads/
+# --- Dados sensíveis do projeto (dados de clientes) ----------------------------------------
 dados/
+uploads/
+uploads_*/
+backups/
 *.db
+*.dump
+*.sql
+*.bak
 
-# Artefatos de ML derivados de fotos reais de clientes (dado sensivel, mesmo motivo de dados/)
+# --- Modelos de IA e artefatos de ML (derivados de fotos e relatos reais) -----------------
+backend/modelos/
 backend/ml/**/*.csv
 backend/ml/**/*.parquet
 backend/ml/**/*.joblib
-# Dados, modelos e backups em qualquer pasta (dado sensível ou derivado de dados reais)
 *.csv
 *.parquet
 *.joblib
 *.pt
 *.pth
 *.safetensors
-*.dump
-*.sql
-*.bak
-backups/
-uploads_*/
 
-# Modelos de IA e cache do CLIP (padrão de MODELOS_DIR e HF_HOME_IA): não acompanham o projeto
-backend/modelos/
+# --- Notas pessoais (Obsidian), só no computador do autor ----------------------------------
+notas-projeto/
+
+# --- Sistema, editores e logs --------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+*.log
