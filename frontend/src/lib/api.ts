@@ -1,6 +1,7 @@
 import { carregarAuth, limparAuth } from "./auth"
 
-const API_BASE_URL = "http://127.0.0.1:8000"
+// Endereço da API: VITE_API_URL em frontend/.env (lido ao iniciar o `npm run dev` ou no `npm run build`).
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "")
 
 export type StatusOcorrencia =
   | "aberta"

@@ -2,6 +2,8 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+BACKEND_DIR = Path(__file__).resolve().parent
+
 
 class Settings(BaseSettings):
     database_url: str
@@ -11,6 +13,9 @@ class Settings(BaseSettings):
     secret_key: str
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 480
+
+    # Endereços (origens) do frontend que podem chamar a API, separados por vírgula.
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # IA (backend/ml/inferencia.py). Sobrescrevíveis por variável de ambiente com o mesmo nome.
     modelos_dir: Path = Path(r"D:\diagnostico-motores-dados\modelos_v2")
@@ -25,7 +30,12 @@ class Settings(BaseSettings):
 
     # O .env é sempre o de backend/.env (caminho a partir deste arquivo), não importa de qual
     # pasta o comando é executado (raiz do projeto, backend/, botão de rodar do VS Code...).
-    model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parent / ".env")
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env")
+
+    @property
+    def lista_cors_origins(self) -> list[str]:
+        """CORS_ORIGINS como lista, sem espaços e sem barra no fim."""
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
 
 settings = Settings()
