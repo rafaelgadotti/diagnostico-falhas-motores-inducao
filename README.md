@@ -79,7 +79,7 @@ DATABASE_URL_TESTE=postgresql+psycopg://<usuario>:<senha>@localhost:5432/diagnos
 # ALGORITHM=HS256
 # ACCESS_TOKEN_EXPIRE_MINUTES=480
 # CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173   # endereços do frontend, separados por vírgula
-# MODELOS_DIR=<pasta dos modelos de IA>      # (backend/modelos)
+# MODELOS_DIR=<pasta de outros modelos de IA>  # (backend/modelos_publicos, incluída no projeto)
 # HF_HOME_IA=<pasta do cache do CLIP>        # (backend/modelos/hf_cache)
 # PRECARREGAR_IA=true        # carrega a IA ao ligar o servidor (padrão: false)
 # LIMIAR_TEXTO=0.6
@@ -158,11 +158,30 @@ Exemplo com a API na porta 8010 e o frontend na 5183: `VITE_API_URL=http://local
 
 ---
 
+## Inteligência Artificial
+
+O repositório inclui, em `backend/modelos_publicos/`, os modelos de IA prontos para uso: o de texto (`texto_tfidf.joblib`), o de fotos (`foto_clip.joblib`) e o `metadata.json`. O modelo de texto incluído é a **versão sem nomes de pessoas** no vocabulário. Sem `MODELOS_DIR` no `backend/.env`, a API usa essa pasta automaticamente.
+
+O modelo de imagem CLIP não vem no repositório (cerca de 580 MB) e precisa ser baixado **uma vez**, com internet. Dentro de `backend/`, com o ambiente virtual ativado:
+
+```bash
+# Windows (PowerShell):
+$env:HF_HOME = "modelos\hf_cache"
+# Linux/macOS:
+export HF_HOME=modelos/hf_cache
+
+python -c "from huggingface_hub import hf_hub_download as d; r='bf8895cff1da285aa497db31204d14464adcaa7c'; [d('openai/clip-vit-base-patch32', f, revision=r) for f in ('config.json', 'model.safetensors')]; d('openai/clip-vit-base-patch32', 'preprocessor_config.json')"
+```
+
+**Como saber se a IA está ativa:** abra uma ocorrência que tenha relato ou fotos de avaria e clique em **Analisar com IA**. Com a IA ativa, a tela mostra as notas do relato e das fotos, os casos parecidos e, quando as duas fontes concordam, a sugestão de tipo de falha. Se aparecer "IA indisponível neste servidor", o CLIP não foi baixado (ou está em outra pasta); o resto do sistema continua funcionando normalmente.
+
+O desempenho da IA é o descrito nos documentos do projeto. A IA é **apenas um apoio**: ela sugere, e a decisão final sobre o tipo de falha e a garantia é sempre do analista.
+
 ## Modelos de IA
 
-Os modelos **não acompanham o projeto**: são derivados de relatos e fotos reais de clientes da empresa parceira (o modelo de texto guarda, por exemplo, os números das RATs usadas no treino). **Sem eles, a IA fica indisponível e o resto do sistema funciona normalmente** (veja abaixo). Para avaliação, eles podem ser entregues em privado pelo autor, fora do GitHub.
+O modelo de texto sem nomes de pessoas e o modelo de fotos **estão incluídos** em `backend/modelos_publicos/` (veja [Inteligência Artificial](#inteligência-artificial)); o CLIP é baixado pelo comando do README. **Sem o CLIP, a IA fica indisponível e o resto do sistema funciona normalmente** (veja abaixo).
 
-A API procura, na pasta `MODELOS_DIR` (padrão: `backend/modelos/`, que está no `.gitignore`), os arquivos:
+A API procura, na pasta `MODELOS_DIR` (padrão: `backend/modelos_publicos/`, incluída no projeto; `MODELOS_DIR` serve para apontar para outros modelos), os arquivos:
 
 | Arquivo | Conteúdo |
 |---|---|
@@ -230,7 +249,8 @@ diagnostico-falhas-motores-inducao/
 │   ├── requirements.txt     # dependências com PyTorch para CUDA (requirements-cpu.txt: sem GPU)
 │   ├── alembic/             # migrações do banco
 │   ├── ml/                  # inferência da IA (inferencia.py) e scripts de treino e experimentos
-│   ├── modelos/             # modelos de IA e cache do CLIP (padrão; fora do git)
+│   ├── modelos_publicos/    # modelos de IA incluídos: texto sem nomes de pessoas e fotos
+│   ├── modelos/             # cache do CLIP baixado pelo comando do README (fora do git)
 │   ├── tests/               # testes (pytest)
 │   └── uploads/             # fotos enviadas e PDFs dos laudos (fora do git)
 ├── frontend/
@@ -249,11 +269,11 @@ diagnostico-falhas-motores-inducao/
 | O quê | Por quê |
 |---|---|
 | `dados/` | RATs reais da empresa parceira (PDFs, relatos, fotos), datasets e relatórios dos experimentos. São dados de clientes |
-| Modelos de IA (`backend/modelos/`, `*.joblib`, `*.parquet`, `*.csv` de `backend/ml/`) e o cache do CLIP | São derivados das fotos e relatos reais, então têm a mesma sensibilidade dos dados. O CLIP é baixado da Hugging Face (veja [Modelos de IA](#modelos-de-ia)) |
+| Outros modelos de IA (`backend/modelos/`, `*.joblib`, `*.parquet`, `*.csv` de `backend/ml/`) e o cache do CLIP | São derivados das fotos e relatos reais, então têm a mesma sensibilidade dos dados. O modelo de texto sem nomes de pessoas e o de fotos estão incluídos em `backend/modelos_publicos/`; o CLIP é baixado pelo comando do README (veja [Inteligência Artificial](#inteligência-artificial)) |
 | `backend/uploads/` | Fotos e laudos enviados pelo sistema |
 | `.env` | Senha do banco e chave de assinatura dos tokens |
 
-Sem esses itens, o sistema roda completo, apenas sem a IA (use o `seed_demo.py` para ter dados fictícios na tela), e os scripts de treino e experimento não têm o que processar.
+Sem esses itens, o sistema roda completo (use o `seed_demo.py` para ter dados fictícios na tela); a análise de IA usa os modelos públicos incluídos em `backend/modelos_publicos/` e depende do download do CLIP descrito acima, e os scripts de treino e experimento não têm o que processar.
 
 ---
 
@@ -263,4 +283,4 @@ Sem esses itens, o sistema roda completo, apenas sem a IA (use o `seed_demo.py` 
 - **A validação da IA é limitada.** Os rótulos de treino vieram de regras de palavras-chave aplicadas aos laudos, não de conferência manual. A amostra de 150 RATs para rotulagem manual ainda não foi rotulada, e os limiares de sugestão (`LIMIAR_TEXTO`, `LIMIAR_FOTO`) ainda não foram calibrados com casos reais.
 - **O texto-base do laudo é provisório.** Ele saiu do levantamento dos laudos antigos e ainda precisa ser validado pela empresa.
 - **Não há implantação em produção.** O sistema roda localmente: arquivos gravados no disco local e sem HTTPS (endereço da API e CORS são configuráveis, veja [Endereços e portas](#endereços-e-portas)).
-- **A IA depende de modelos que não acompanham o projeto.** Sem eles, a análise responde "IA indisponível" e tudo é feito manualmente.
+- **A IA depende do CLIP, que é baixado à parte.** O modelo de texto sem nomes de pessoas e o de fotos estão incluídos em `backend/modelos_publicos/`; o CLIP é baixado pelo comando do README. Sem ele, a análise responde "IA indisponível" e tudo é feito manualmente.

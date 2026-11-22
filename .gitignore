@@ -38,6 +38,9 @@ backend/ml/**/*.joblib
 *.pt
 *.pth
 *.safetensors
+hf_cache/
+# Exceção: modelos públicos (versão sem nomes de pessoas), versionados de propósito
+!backend/modelos_publicos/*.joblib
 
 # --- Notas pessoais (Obsidian), só no computador do autor ----------------------------------
 notas-projeto/

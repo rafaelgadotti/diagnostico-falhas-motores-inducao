@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
-    modelos_dir: Path = BACKEND_DIR / "modelos"
+    modelos_dir: Path = BACKEND_DIR / "modelos_publicos"
     hf_home_ia: Path = BACKEND_DIR / "modelos" / "hf_cache"
     limiar_texto_sim_min: float = 0.15
     limiar_texto: float = 0.6

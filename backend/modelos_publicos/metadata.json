@@ -1,0 +1,103 @@
+{
+  "versao_texto": "texto-tfidf-v2-publico",
+  "versao_foto": "foto-clip-v2b",
+  "data": "2026-10-20 19:02",
+  "treino_texto": {
+    "rats": 615,
+    "positivas_por_rotulo": {
+      "tem_bobinagem_estator": 540,
+      "tem_rolamento": 140
+    },
+    "rats_por_lote": {
+      "1": 97,
+      "2": 518
+    },
+    "termos_removidos_do_vocabulario": 23,
+    "vocabulario": 902
+  },
+  "treino_foto": {
+    "rats": 746,
+    "fotos": 1872,
+    "por_rotulo": {
+      "tem_bobinagem_estator": {
+        "rats_positivas": 666,
+        "fotos_positivas": 1670
+      },
+      "tem_rolamento": {
+        "rats_positivas": 152,
+        "fotos_positivas": 401
+      }
+    },
+    "por_lote": {
+      "1": {
+        "rats": 171,
+        "fotos": 373
+      },
+      "2": {
+        "rats": 575,
+        "fotos": 1499
+      }
+    }
+  },
+  "clip": {
+    "id": "openai/clip-vit-base-patch32",
+    "revisao": "bf8895cff1da285aa497db31204d14464adcaa7c"
+  },
+  "bibliotecas": {
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.2",
+    "pandas": "3.0.6",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0",
+    "torch": "2.5.1+cu121",
+    "transformers": "4.57.6",
+    "pillow": "12.3.0"
+  },
+  "veredito_foto": "auxiliar",
+  "metricas_variante_iii": {
+    "A/tem_bobinagem_estator": {
+      "clip_auc": 0.8847863522511327,
+      "clip_auc_desvio": 0.04207349603600857,
+      "clip_ap": 0.9843159156205327,
+      "clip_ap_desvio": 0.006976379142908582,
+      "atalho_auc": 0.7832887386497774,
+      "rats": 710,
+      "positivas": 636
+    },
+    "A/tem_rolamento": {
+      "clip_auc": 0.7893580712028265,
+      "clip_auc_desvio": 0.03170896043179393,
+      "clip_ap": 0.5270709356966277,
+      "clip_ap_desvio": 0.06587016803399404,
+      "atalho_auc": 0.7166078149294506,
+      "rats": 710,
+      "positivas": 144
+    },
+    "B/tem_bobinagem_estator": {
+      "clip_auc": 0.8556617169722265,
+      "clip_auc_desvio": 0.03996673702917694,
+      "clip_ap": 0.9737903803159006,
+      "clip_ap_desvio": 0.006708799274551262,
+      "atalho_auc": 0.7051080090928468,
+      "rats": 543,
+      "positivas": 469
+    },
+    "B/tem_rolamento": {
+      "clip_auc": 0.8118549030272408,
+      "clip_auc_desvio": 0.035080401800852236,
+      "clip_ap": 0.6096247276078625,
+      "clip_ap_desvio": 0.07927431989583232,
+      "atalho_auc": 0.660902475913015,
+      "rats": 543,
+      "positivas": 134
+    }
+  },
+  "deteccao_etiqueta": {
+    "regras": "ocr; score zero-shot CLIP >= percentil 5 das marcadas por OCR; maior score da RAT >= percentil 25",
+    "limiar_alto": 0.3373083874583244,
+    "piso": 0.958468571305275,
+    "fotos_marcadas": 778,
+    "rats_sem_marcada": 14
+  },
+  "observacao_publica": "Modelo de texto sem palavras de nome de pessoa/cliente no vocabulário; casos identificados pelo número da RAT. Os 14 casos de demonstração continuam fora do treino (lista não publicada)."
+}

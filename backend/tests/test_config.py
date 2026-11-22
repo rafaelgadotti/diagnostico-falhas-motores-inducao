@@ -33,7 +33,9 @@ def test_modelos_padrao_ficam_dentro_do_projeto(monkeypatch):
     monkeypatch.delenv("MODELOS_DIR", raising=False)
     monkeypatch.delenv("HF_HOME_IA", raising=False)
     s = _settings(monkeypatch)
-    assert s.modelos_dir == config.BACKEND_DIR / "modelos"
+    assert s.modelos_dir == config.BACKEND_DIR / "modelos_publicos"
+    assert s.modelos_dir.is_absolute()
+    assert {"texto_tfidf.joblib", "foto_clip.joblib", "metadata.json"} <= {p.name for p in s.modelos_dir.iterdir()}
     assert s.hf_home_ia == config.BACKEND_DIR / "modelos" / "hf_cache"
 
 
