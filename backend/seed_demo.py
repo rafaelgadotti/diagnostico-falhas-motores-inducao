@@ -45,7 +45,22 @@ class Recusa(Exception):
     """O banco não está em condições de receber os dados de demonstração (nada foi gravado)."""
 
 
+_FONTES_COM_ACENTOS = (
+    "DejaVuSans.ttf",
+    "arial.ttf",
+    "Arial.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/Library/Fonts/Arial.ttf",
+    "C:/Windows/Fonts/arial.ttf",
+)
+
+
 def _fonte(tamanho: int):
+    for nome in _FONTES_COM_ACENTOS:
+        try:
+            return ImageFont.truetype(nome, tamanho)
+        except OSError:
+            continue
     try:
         return ImageFont.load_default(size=tamanho)
     except TypeError:
