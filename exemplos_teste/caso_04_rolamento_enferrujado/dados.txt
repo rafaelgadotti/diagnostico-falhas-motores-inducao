@@ -1,0 +1,17 @@
+CASO 04 — Rolamento enferrujado (exemplo de teste)
+
+Código da motobomba: 9998.0004
+Nº da OP: 998004
+Cliente: Cliente Fictício 04
+Nº da RAT (opcional): 99004
+Tipo de falha esperado: Rolamento
+Fotos de avaria: avaria_1.jpg, avaria_2.jpg
+Foto da etiqueta: etiqueta.png (imagem fictícia)
+Relato: ver relato.txt
+
+O que este caso deve mostrar:
+As fotos pontuam alto para os dois tipos (Bobinagem/Estator 0,87 e Rolamento 0,84), mas o relato aponta Rolamento (nota 1,00 contra 0,40). Só o Rolamento passa nos dois limiares e é pré-selecionado (cerca de 0,92). Mostra texto e foto se completando.
+
+Um resultado diferente do descrito acima não é defeito: os limiares da IA são provisórios e ela é só um apoio.
+
+Os dados deste arquivo são todos fictícios. As fotos de avaria são reais, usadas com autorização da empresa parceira, sem metadados.

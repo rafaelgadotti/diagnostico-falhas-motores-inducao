@@ -1,0 +1,17 @@
+CASO 03 — Estator superaquecido (exemplo de teste)
+
+Código da motobomba: 9998.0003
+Nº da OP: 998003
+Cliente: Cliente Fictício 03
+Nº da RAT (opcional): 99003
+Tipo de falha esperado: Bobinagem/Estator
+Fotos de avaria: avaria_1.jpg, avaria_2.jpg
+Foto da etiqueta: etiqueta.png (imagem fictícia)
+Relato: ver relato.txt
+
+O que este caso deve mostrar:
+Estator com isolamento derretido: a IA pré-seleciona Bobinagem/Estator (cerca de 1,00). Os casos parecidos têm similaridade baixa (no máximo cerca de 0,36), porque o relato é diferente dos usados no treino; mesmo assim as duas fontes concordam.
+
+Um resultado diferente do descrito acima não é defeito: os limiares da IA são provisórios e ela é só um apoio.
+
+Os dados deste arquivo são todos fictícios. As fotos de avaria são reais, usadas com autorização da empresa parceira, sem metadados.

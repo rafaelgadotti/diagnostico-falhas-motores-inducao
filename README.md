@@ -177,6 +177,10 @@ python -c "from huggingface_hub import hf_hub_download as d; r='bf8895cff1da285a
 
 O desempenho da IA é o descrito nos documentos do projeto. A IA é **apenas um apoio**: ela sugere, e a decisão final sobre o tipo de falha e a garantia é sempre do analista.
 
+## Como testar a IA com os exemplos
+
+A pasta [`exemplos_teste/`](exemplos_teste/) traz 6 casos prontos (relato fictício, etiqueta fictícia e fotos de avaria sem metadados). Para usar um caso: com a API, o frontend e o CLIP em funcionamento (seção anterior), entre como analista ou administrador, cadastre uma **nova ocorrência** com o código e a OP do `dados.txt` da pasta do caso, cole o `relato.txt`, anexe a `etiqueta.png` e as fotos `avaria_N.jpg` e clique em **Analisar com IA**. O passo a passo está em [exemplos_teste/README.md](exemplos_teste/README.md) e o resumo dos casos em [exemplos_teste/INDICE.md](exemplos_teste/INDICE.md). Um resultado diferente do esperado não é defeito: a IA é apenas um apoio, e a decisão final é do analista.
+
 ## Modelos de IA
 
 O modelo de texto sem nomes de pessoas e o modelo de fotos **estão incluídos** em `backend/modelos_publicos/` (veja [Inteligência Artificial](#inteligência-artificial)); o CLIP é baixado pelo comando do README. **Sem o CLIP, a IA fica indisponível e o resto do sistema funciona normalmente** (veja abaixo).

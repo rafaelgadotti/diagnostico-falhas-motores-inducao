@@ -1,0 +1,17 @@
+CASO 05 — Selo e estator (caso misto) (exemplo de teste)
+
+Código da motobomba: 9998.0005
+Nº da OP: 998005
+Cliente: Cliente Fictício 05
+Nº da RAT (opcional): 99005
+Tipo de falha esperado: Bobinagem/Estator e Rolamento (misto)
+Fotos de avaria: avaria_1.jpg, avaria_2.jpg
+Foto da etiqueta: etiqueta.png (imagem fictícia)
+Relato: ver relato.txt
+
+O que este caso deve mostrar:
+As fotos mostram selos e um estator, e o relato fala em rolamento: a IA sugere dois tipos, Bobinagem/Estator (cerca de 0,81) como principal e Rolamento (cerca de 0,71). O analista pode marcar um ou os dois.
+
+Um resultado diferente do descrito acima não é defeito: os limiares da IA são provisórios e ela é só um apoio.
+
+Os dados deste arquivo são todos fictícios. As fotos de avaria são reais, usadas com autorização da empresa parceira, sem metadados.

@@ -1,0 +1,17 @@
+CASO 01 — Estator queimado (exemplo de teste)
+
+Código da motobomba: 9998.0001
+Nº da OP: 998001
+Cliente: Cliente Fictício 01
+Nº da RAT (opcional): 99001
+Tipo de falha esperado: Bobinagem/Estator
+Fotos de avaria: avaria_1.jpg, avaria_2.jpg
+Foto da etiqueta: etiqueta.png (imagem fictícia)
+Relato: ver relato.txt
+
+O que este caso deve mostrar:
+Texto e fotos apontam Bobinagem/Estator, e a IA pré-seleciona Bobinagem/Estator com confiança alta (cerca de 0,99). É o caso mais simples: as duas fontes concordam.
+
+Um resultado diferente do descrito acima não é defeito: os limiares da IA são provisórios e ela é só um apoio.
+
+Os dados deste arquivo são todos fictícios. As fotos de avaria são reais, usadas com autorização da empresa parceira, sem metadados.

@@ -1,0 +1,17 @@
+CASO 06 — Carcaça quebrada (fora do alcance da IA) (exemplo de teste)
+
+Código da motobomba: 9998.0006
+Nº da OP: 998006
+Cliente: Cliente Fictício 06
+Nº da RAT (opcional): 99006
+Tipo de falha esperado: Carcaça
+Fotos de avaria: avaria_1.jpg, avaria_2.jpg
+Foto da etiqueta: etiqueta.png (imagem fictícia)
+Relato: ver relato.txt
+
+O que este caso deve mostrar:
+Limitação conhecida: a IA só cobre Bobinagem/Estator e Rolamento, então não reconhece Carcaça. Ela pré-seleciona Bobinagem/Estator (cerca de 0,85) mesmo assim, e o analista deve corrigir para Carcaça. Mostra por que a decisão final é sempre do analista.
+
+Um resultado diferente do descrito acima não é defeito: os limiares da IA são provisórios e ela é só um apoio.
+
+Os dados deste arquivo são todos fictícios. As fotos de avaria são reais, usadas com autorização da empresa parceira, sem metadados.
