@@ -1,290 +1,345 @@
-# Diagnóstico de Motores
+<div align="center">
 
-Sistema web para registrar ocorrências de falha em motobombas, reunir as evidências (relato do técnico, foto da etiqueta e fotos da avaria) e emitir o laudo técnico de garantia em PDF. Uma IA local sugere um pré-diagnóstico a partir do relato e das fotos, comparando com casos já atendidos.
+# Diagnóstico de Falhas em Motores de Indução
+### Baseado em Análise Multimodal
 
-> **A IA é apoio, não decisão.** A sugestão pode estar errada e cobre só dois tipos de falha. Quem decide o tipo de falha e o parecer de garantia é sempre o analista; o sistema registra se ele concordou ou não com a sugestão.
+**Sistema web de pré-diagnóstico de falhas em motores de indução (estudo de caso: motobombas), que combina o relato escrito com as fotos da avaria para apoiar o analista, sempre com a decisão final nas mãos de uma pessoa.**
 
-Projeto de TCC / PAC extensionista, feito com uma empresa parceira. Repositório: `diagnostico-falhas-motores-inducao`.
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
+![Testes](https://img.shields.io/badge/testes-128_passando-brightgreen)
 
-```bash
+[🎬 Vídeo](#-demonstração-em-vídeo) · [🚀 Como rodar](#-como-rodar) · [🧪 Testar a IA](#-testando-a-ia-com-os-exemplos) · [📚 Documentação](#-documentação) · [🔗 Todos os links](LINK_DO_LINKTREE)
+
+</div>
+
+> Projeto de portfólio do curso de **Engenharia de Software** do **Centro Universitário Católica de Santa Catarina**, com a **FAMAC Indústria de Máquinas** como estudo de caso.
+> **Autor:** Rafael Gadotti · **Contato:** SEU_EMAIL_INSTITUCIONAL
+
+---
+
+## 🎬 Demonstração em vídeo
+
+> 🚧 **Vídeo em breve.** Ele mostrará o sistema em uso, do cadastro da ocorrência ao laudo em PDF, incluindo a análise por IA.
+
+<!-- PREENCHER QUANDO O VÍDEO ESTIVER NO YOUTUBE:
+     1. Copie o código do vídeo (o trecho depois de "v=" no endereço) e troque VIDEO_ID abaixo.
+     2. Apague a frase "Vídeo em breve" acima e este comentário.
+
+[![Assista à demonstração no YouTube](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
+-->
+
+---
+
+## 📑 Sumário
+
+1. [Demonstração em vídeo](#-demonstração-em-vídeo)
+2. [O problema](#-o-problema)
+3. [A solução](#-a-solução)
+4. [Funcionalidades](#-funcionalidades)
+5. [Como a IA funciona](#-como-a-ia-funciona)
+6. [Arquitetura](#-arquitetura)
+7. [Tecnologias](#-tecnologias)
+8. [Como rodar](#-como-rodar)
+9. [Testando a IA com os exemplos](#-testando-a-ia-com-os-exemplos)
+10. [Limitações conhecidas](#-limitações-conhecidas)
+11. [Documentação](#-documentação)
+12. [Estrutura do repositório](#-estrutura-do-repositório)
+13. [Próximos passos](#-próximos-passos)
+14. [Referências](#-referências)
+
+---
+
+## 🔧 O problema
+
+Motores de indução são o coração de bombas, compressores e máquinas industriais. Quando um deles volta com defeito, alguém precisa descobrir **qual foi a causa da falha** (por exemplo, problema no bobinado do estator ou no rolamento) para decidir se a **garantia procede**.
+
+No estudo de caso deste projeto, a FAMAC Indústria de Máquinas, essa análise era manual: o relato do técnico, as fotos e o registro do atendimento (a **RAT**) ficavam espalhados, a conclusão dependia da experiência de quem analisava, e casos parecidos já resolvidos eram difíceis de encontrar.
+
+## 💡 A solução
+
+Um sistema web em que o **analista** registra a ocorrência (relato + fotos da avaria e da etiqueta) e pode pedir uma **sugestão da IA**, que mostra também **casos parecidos** do histórico usado no treino. O analista confirma ou corrige, escolhe o parecer de garantia (procedente ou improcedente) e o sistema emite o **laudo técnico**. Quando a garantia é improcedente, o laudo sai em **PDF**.
+
+A IA **não decide sozinha**. Ela apoia a análise, e a decisão é sempre do analista (*Human-in-the-Loop*).
+
+```mermaid
+flowchart LR
+  A["Analista registra<br/>relato + fotos"] --> B["API valida<br/>e guarda"]
+  B --> C["IA analisa<br/>foto + texto (opcional)"]
+  C --> D{"Analista<br/>decide"}
+  D -->|"Concorda com a IA"| E["Laudo LD-AAAA-NNNN"]
+  D -->|"Discorda"| F["Analista define<br/>o tipo de falha"]
+  F --> E
+  E --> G["PDF (garantia improcedente)"]
+```
+
+## ✅ Funcionalidades
+
+| Área | O que faz |
+|---|---|
+| **Ocorrências** | Cadastro com código da motobomba, OP, RAT (opcional), relato e fotos (avaria e etiqueta), com aviso de motobomba já cadastrada |
+| **Análise com IA** | Notas por tipo de falha para a foto e para o texto, casos parecidos do histórico de treino e uma pré-seleção quando as duas fontes concordam |
+| **Decisão do analista** | Escolhe o(s) tipo(s) de falha, o parecer (procedente ou improcedente), o desfecho e a conclusão; o sistema registra se ele concordou ou discordou da IA |
+| **Laudo** | Numeração `LD-AAAA-NNNN`; o PDF é gerado quando a garantia é improcedente |
+| **Histórico e Relatórios** | Consulta de laudos e visão consolidada, incluindo a taxa de concordância com a IA |
+| **Motobombas** | Cada motobomba é identificada pelo código (`NNNN.NNNN`) e pode ter várias OPs (unidades) |
+| **Usuários e perfis** | **Administrador:** tudo, inclusive usuários. **Analista:** cadastra, roda a IA e decide. **Técnico:** apenas consulta |
+
+A IA cobre **dois tipos de falha: Bobinagem/Estator e Rolamento**. Os demais tipos (por exemplo, carcaça e rotor) são registrados normalmente, mas decididos pelo analista, sem sugestão da IA.
+
+## 🧠 Como a IA funciona
+
+A análise combina duas fontes de informação, que "opinam" separadamente. Depois, uma regra simples junta as duas.
+
+| Fonte | Técnica | O que entrega |
+|---|---|---|
+| **Foto** | **CLIP** (modelo de visão e linguagem, usado congelado) extrai um vetor de 512 números de cada foto, e uma **regressão logística** transforma esse vetor em uma nota por tipo de falha | Nota de 0 a 1 para Bobinagem/Estator e para Rolamento |
+| **Texto** | **TF-IDF** transforma o relato em números, e um **kNN** (k = 5) busca os relatos mais parecidos já registrados | Nota por tipo e **os 5 casos parecidos** com a similaridade de cada um |
+
+> A parte de texto é uma **busca de casos semelhantes**, não um classificador validado. Ela serve para o analista ver "o que já aconteceu em casos parecidos".
+
+**Fusão tardia:** o sistema só **pré-seleciona** um tipo de falha quando o texto e a foto concordam, com nota do texto ≥ 0,6 e nota da foto ≥ 0,5 para o mesmo tipo. Os limiares são provisórios. Sem concordância, a decisão fica inteiramente com o analista.
+
+```mermaid
+flowchart TD
+  T["Texto: nota por tipo"] --> Q{"Texto ≥ 0,6<br/>e foto ≥ 0,5<br/>para o mesmo tipo?"}
+  F["Foto: nota por tipo"] --> Q
+  Q -->|Sim| S["Pré-seleciona o tipo<br/>o analista confirma"]
+  Q -->|Não| N["Sem pré-seleção<br/>o analista decide"]
+```
+
+A IA é **opcional**: sem os modelos, a API responde "IA indisponível" (HTTP 503) e todo o fluxo manual continua funcionando.
+
+> Métricas, limitações e decisões do modelo em [`docs/inteligencia-artificial.md`](docs/inteligencia-artificial.md).
+
+## 🏗 Arquitetura
+
+O frontend conversa com uma API REST, que usa o banco de dados, gera os laudos e executa a IA no mesmo processo.
+
+```mermaid
+flowchart TB
+  subgraph Cliente
+    UI["Frontend<br/>React + Vite + Tailwind"]
+  end
+  subgraph Servidor
+    API["API REST<br/>FastAPI"]
+    DB[("PostgreSQL")]
+    FS[("Arquivos enviados<br/>uploads/")]
+    PDF["Gerador de laudo<br/>ReportLab"]
+    subgraph IA["Módulo de IA (opcional)"]
+      CLIP["Foto: CLIP +<br/>regressão logística"]
+      TXT["Texto: TF-IDF + kNN"]
+      FUS["Fusão tardia"]
+    end
+    MOD[("backend/modelos_publicos/<br/>+ cache do CLIP")]
+  end
+  UI <-->|"HTTP / JSON"| API
+  API <--> DB
+  API <--> FS
+  API --> PDF
+  API --> IA
+  CLIP --- MOD
+  TXT --- MOD
+  CLIP --> FUS
+  TXT --> FUS
+```
+
+> Fluxo detalhado da análise por IA, modelo de dados e decisões de arquitetura em [`docs/arquitetura.md`](docs/arquitetura.md).
+
+## 🛠 Tecnologias
+
+| Camada | Tecnologias | Por quê |
+|---|---|---|
+| **Backend** | Python, FastAPI, SQLAlchemy 2, Alembic, Pydantic | API rápida, tipada e com documentação automática; migrações versionam o banco |
+| **Banco de dados** | PostgreSQL 17 | Banco relacional robusto e gratuito |
+| **Frontend** | React 19, Vite, TypeScript, Tailwind CSS v4, shadcn/ui | Interface moderna, componentes acessíveis e build rápido |
+| **IA** | CLIP (ViT-B/32), scikit-learn, PyTorch (CPU) | Reaproveita um modelo pré-treinado; roda em computador comum, sem placa de vídeo |
+| **Laudos** | ReportLab | Geração do PDF direto do Python |
+| **Qualidade** | pytest, httpx, Ruff, ESLint | Testes automatizados e padronização do código |
+
+## 🚀 Como rodar
+
+> O sistema roda **localmente**. Os comandos abaixo são para **Windows (PowerShell)**. No Linux e no macOS, troque `.venv\Scripts\activate` por `source .venv/bin/activate`.
+
+### 1. Pré-requisitos
+
+- [Git](https://git-scm.com/)
+- [Python 3.12](https://www.python.org/downloads/)
+- [Node.js](https://nodejs.org/) 20.19 ou mais recente (o projeto foi desenvolvido com a versão 24)
+- [PostgreSQL 17](https://www.postgresql.org/)
+- Cerca de **3 GB de espaço livre** (dependências e o modelo CLIP)
+
+### 2. Baixar o projeto
+
+```powershell
 git clone https://github.com/rafaelgadotti/diagnostico-falhas-motores-inducao.git
 cd diagnostico-falhas-motores-inducao
 ```
 
----
+### 3. Criar o banco de dados
 
-## Requisitos
+No `psql` (ou no pgAdmin):
 
-- **Python 3.12**
-- **Node.js** (desenvolvido com a versão 24) e npm
-- **PostgreSQL 17**
-- **GPU NVIDIA com CUDA** (opcional): acelera a análise das fotos. Sem GPU, a IA roda na CPU, mais devagar (use o `requirements-cpu.txt`).
+```sql
+CREATE DATABASE diagnostico_motores;
+CREATE DATABASE diagnostico_motores_teste;  -- usado só pelos testes
+```
 
-### Espaço em disco
+### 4. Configurar o backend
 
-| O quê | Tamanho aproximado |
-|---|---|
-| `backend/.venv` com `requirements.txt` (PyTorch com CUDA; só o download do torch tem ~2,4 GB) | 5,2 GB |
-| `backend/.venv` com `requirements-cpu.txt` (PyTorch só para CPU) | 2,0 GB |
-| `frontend/node_modules` | 260 MB |
-| Cache do CLIP (só se for usar a IA) | 580 MB |
-
----
-
-## Backend (API)
-
-Todos os comandos abaixo são executados dentro de `backend/` (o `alembic` e o `pytest` precisam disso para achar o `alembic.ini` e o `pytest.ini`). O arquivo `backend/.env` é sempre lido do lugar certo, de qualquer pasta que você rode o código.
-
-### 1. Ambiente virtual e dependências
-
-```bash
+```powershell
 cd backend
+copy .env.example .env
+```
+
+Abra o `backend\.env` e preencha, no mínimo, `DATABASE_URL`, `DATABASE_URL_TESTE` e `SECRET_KEY`. O arquivo `.env.example` explica cada variável. **Nunca envie o `.env` ao GitHub**: ele já está no `.gitignore`.
+
+```powershell
 python -m venv .venv
-# Windows:
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass   # só para esta janela; o Windows costuma bloquear o activate
 .venv\Scripts\activate
-# Linux/macOS:
-source .venv/bin/activate
-```
-
-Escolha **um** dos dois arquivos de dependências:
-
-```bash
-# Com GPU NVIDIA (PyTorch para CUDA 12.1, que não está no índice padrão do PyPI):
-pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu121
-
-# Sem GPU NVIDIA (PyTorch só para CPU, direto do PyPI):
-pip install -r requirements-cpu.txt
-
-# Nos dois casos, para os testes (pytest e httpx):
-pip install -r requirements-dev.txt
-```
-
-Os dois arquivos são iguais, exceto pelas linhas do `torch` e do `torchvision` (um teste confere). Sem o `--extra-index-url`, o `requirements.txt` falha com `No matching distribution found for torch==2.5.1+cu121`. A variante para CPU foi testada no Windows; no Linux, o `torch` do PyPI já vem com suporte a CUDA (download maior).
-
-O `requirements-ml.txt` só é necessário para rodar os scripts de treino e experimentos de `backend/ml/` (inclui o EasyOCR). A API não precisa dele.
-
-### 2. Arquivo `.env`
-
-Crie `backend/.env` a partir do modelo `backend/.env.example` (o `.env` está no `.gitignore` e **nunca** deve ir para o repositório). As duas primeiras variáveis são obrigatórias para rodar a API; `DATABASE_URL_TESTE` é obrigatória só para rodar os testes (veja a seção [Testes](#testes)); as demais têm valor padrão em `config.py`.
-
-```ini
-# Obrigatórias
-DATABASE_URL=postgresql+psycopg://<usuario>:<senha>@localhost:5432/<nome_do_banco>
-SECRET_KEY=<texto longo e aleatório, usado para assinar os tokens de login>
-
-# Só para os testes: banco separado, com o nome terminando em _teste
-DATABASE_URL_TESTE=postgresql+psycopg://<usuario>:<senha>@localhost:5432/diagnostico_motores_teste
-
-# Opcionais (padrão entre parênteses)
-# ALGORITHM=HS256
-# ACCESS_TOKEN_EXPIRE_MINUTES=480
-# CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173   # endereços do frontend, separados por vírgula
-# MODELOS_DIR=<pasta de outros modelos de IA>  # (backend/modelos_publicos, incluída no projeto)
-# HF_HOME_IA=<pasta do cache do CLIP>        # (backend/modelos/hf_cache)
-# PRECARREGAR_IA=true        # carrega a IA ao ligar o servidor (padrão: false)
-# LIMIAR_TEXTO=0.6
-# LIMIAR_FOTO=0.5
-# LIMIAR_TEXTO_SIM_MIN=0.15
-# MAX_FOTOS_IA=8
-```
-
-Para gerar uma `SECRET_KEY`: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-
-### 3. Banco de dados
-
-Crie um banco vazio no PostgreSQL com o nome que você colocou em `DATABASE_URL` (o comando pede a senha do usuário `postgres`) e aplique as migrações:
-
-```bash
-psql -U postgres -h localhost -c "CREATE DATABASE diagnostico_motores;"
+pip install -r requirements-cpu.txt   # com placa de vídeo NVIDIA, use requirements.txt
+pip install -r requirements-dev.txt   # só para rodar os testes
 alembic upgrade head
+python seed_dev.py      # cadastra os 4 tipos de falha
+python criar_admin.py   # pergunta nome, e-mail e senha do administrador
+python seed_demo.py     # opcional: digite DEMO para confirmar
 ```
 
-Se o `psql` não for encontrado no Windows, ele fica em `C:\Program Files\PostgreSQL\17\bin\`; o banco também pode ser criado pelo pgAdmin.
+O `seed_demo.py` cria motobombas e ocorrências **fictícias** para você ter o que ver na tela. Ele só roda se ainda não houver ocorrências.
 
-### 4. Tipos de falha
+### 5. Baixar o modelo CLIP (cerca de 580 MB)
 
-```bash
-python seed_dev.py
+O CLIP não cabe no Git. Ele é baixado **uma vez** do Hugging Face:
+
+Ainda na pasta `backend`, com o ambiente virtual ativado:
+
+```powershell
+$env:HF_HOME = "modelos\hf_cache"
+python -c "from huggingface_hub import hf_hub_download as d; r='bf8895cff1da285aa497db31204d14464adcaa7c'; [d('openai/clip-vit-base-patch32', f, revision=r) for f in ('config.json', 'model.safetensors')]; d('openai/clip-vit-base-patch32', 'preprocessor_config.json')"
 ```
 
-Cadastra os tipos de falha (Bobinagem/Estator, Rotor, Rolamento e Carcaça). O script só insere em tabelas vazias e pode ser rodado de novo sem duplicar nada.
+> Sem esse passo, o sistema funciona normalmente, mas a análise com IA responde "IA indisponível".
+> Depois do download, a IA roda **100% offline**: nenhum relato ou foto sai do seu computador.
 
-### 5. Primeiro administrador
+### 6. Iniciar a API
 
-```bash
-python criar_admin.py
+```powershell
+python -m uvicorn main:app
 ```
 
-Pede nome, e-mail e senha pelo terminal (a senha é digitada sem aparecer na tela). Só o hash da senha vai para o banco. Os demais usuários (analistas) são criados depois pela tela **Usuários**, que só o admin vê.
+A API fica em `http://127.0.0.1:8000`, e a documentação interativa em `http://localhost:8000/docs`. A **primeira** análise com IA leva de 15 a 25 segundos, porque carrega os modelos. As seguintes levam menos de 1 segundo.
 
-### 6. Dados de demonstração (opcional)
+### 7. Iniciar o frontend
 
-```bash
-python seed_demo.py
-```
+Em **outro terminal**, na pasta do projeto:
 
-Cria dados **100% fictícios** para ver o sistema funcionando: 4 motobombas, 5 ocorrências e 15 imagens desenhadas na hora (etiquetas e "fotos" com o aviso *IMAGEM FICTÍCIA*), gravadas em `backend/uploads/`. As ocorrências ficam em nome do primeiro administrador e não têm número de RAT. Por segurança, o script **só roda com a tabela de ocorrências vazia** e pede que você digite `DEMO` para confirmar. Os laudos não são criados: emita-os pela tela, para ver o fluxo completo.
-
-### 7. Iniciar a API
-
-```bash
-uvicorn main:app
-```
-
-Para subir a API a partir da raiz do projeto, use `uvicorn --app-dir backend main:app`. O botão "Run Python File" do VS Code **não** inicia o servidor: o `main.py` só define a aplicação, então ele apenas carrega o arquivo e termina.
-
-A API fica em `http://127.0.0.1:8000` e a documentação interativa em `http://127.0.0.1:8000/docs`. Para usar outra porta (ex.: `uvicorn main:app --port 8010`), ajuste também o `VITE_API_URL` do frontend. Durante o desenvolvimento dá para usar `uvicorn main:app --reload`; para demonstração, prefira sem `--reload`, porque cada recarga descarta a IA da memória.
-
----
-
-## Frontend (interface)
-
-```bash
+```powershell
 cd frontend
 npm install
-npm run dev      # servidor de desenvolvimento em http://localhost:5173
-npm run build    # checagem de tipos + build de produção em frontend/dist/
-npm run lint     # ESLint
+copy .env.example .env
+npm run dev
 ```
 
-### Endereços e portas
+Abra o endereço mostrado no terminal (por padrão, `http://localhost:5173`) e entre com o administrador criado no passo 4.
 
-| Variável | Onde | Padrão | Para quê |
-|---|---|---|---|
-| `VITE_API_URL` | `frontend/.env` (modelo em `frontend/.env.example`) | `http://localhost:8000` | Endereço da API que o frontend chama |
-| `CORS_ORIGINS` | `backend/.env` (modelo em `backend/.env.example`) | `http://localhost:5173,http://127.0.0.1:5173` | Endereços do frontend que a API aceita, separados por vírgula |
+## 🧪 Testando a IA com os exemplos
 
-Exemplo com a API na porta 8010 e o frontend na 5183: `VITE_API_URL=http://localhost:8010` no `frontend/.env`, `CORS_ORIGINS=http://localhost:5183` no `backend/.env`, e `npm run dev -- --port 5183`. O `VITE_API_URL` é lido quando o `npm run dev` começa (reinicie depois de mudar) ou no `npm run build`.
+Em [`exemplos_teste/`](exemplos_teste/) há **6 casos prontos**, com relato fictício, etiqueta fictícia e fotos reais de avaria (recortadas, sem metadados e usadas com autorização da empresa parceira). Os identificadores (código, OP, RAT e cliente) são **fictícios**, e os casos ficam **fora do conjunto de treino**.
 
----
+**Como testar, passo a passo**
 
-## Inteligência Artificial
+1. Entre no sistema e abra **Nova ocorrência**.
+2. Preencha código da motobomba, OP, cliente e RAT com os dados do `dados.txt` do caso, e cole o texto do `relato.txt` no campo de relato.
+3. Use o botão **Verificar motobomba** para conferir se o código e a OP já existem.
+4. Anexe `etiqueta.png` como **foto da etiqueta** e as `avaria_N.jpg` como **fotos da avaria**.
+5. Salve, abra a ocorrência e clique em **Analisar com IA**.
 
-O repositório inclui, em `backend/modelos_publicos/`, os modelos de IA prontos para uso: o de texto (`texto_tfidf.joblib`), o de fotos (`foto_clip.joblib`) e o `metadata.json`. O modelo de texto incluído é a **versão sem nomes de pessoas** no vocabulário. Sem `MODELOS_DIR` no `backend/.env`, a API usa essa pasta automaticamente.
+> Os "casos parecidos" que a IA mostra vêm do histórico usado no treino do modelo, e não das ocorrências que você cadastra.
 
-O modelo de imagem CLIP não vem no repositório (cerca de 580 MB) e precisa ser baixado **uma vez**, com internet. Dentro de `backend/`, com o ambiente virtual ativado:
+| Caso | Tipo esperado | O que a IA mostra (modelo público) |
+|---|---|---|
+| `caso_01_estator_queimado` | Bobinagem/Estator | Bobinagem/Estator, nota ≈ 0,99 |
+| `caso_02_estator_enrolamento` | Bobinagem/Estator | Bobinagem/Estator, nota ≈ 0,99 |
+| `caso_03_estator_superaquecido` | Bobinagem/Estator | Bobinagem/Estator, nota ≈ 1,00 |
+| `caso_04_rolamento_enferrujado` | Rolamento | Rolamento, nota ≈ 0,92 |
+| `caso_05_selo_e_estator_misto` | Misto | Dois tipos: Bobinagem/Estator ≈ 0,81 e Rolamento ≈ 0,71 |
+| `caso_06_carcaca_quebrada` | Carcaça | A IA sugere Bobinagem/Estator (≈ 0,85), o que **está errado**. Carcaça está fora do alcance da IA, e o analista corrige |
 
-```bash
-# Windows (PowerShell):
-$env:HF_HOME = "modelos\hf_cache"
-# Linux/macOS:
-export HF_HOME=modelos/hf_cache
+> O caso 06 é proposital: mostra uma **limitação conhecida** e o motivo de a decisão final ser humana. Um resultado diferente do esperado em um caso não é defeito do sistema.
 
-python -c "from huggingface_hub import hf_hub_download as d; r='bf8895cff1da285aa497db31204d14464adcaa7c'; [d('openai/clip-vit-base-patch32', f, revision=r) for f in ('config.json', 'model.safetensors')]; d('openai/clip-vit-base-patch32', 'preprocessor_config.json')"
-```
+## 📌 Limitações conhecidas
 
-**Como saber se a IA está ativa:** abra uma ocorrência que tenha relato ou fotos de avaria e clique em **Analisar com IA**. Com a IA ativa, a tela mostra as notas do relato e das fotos, os casos parecidos e, quando as duas fontes concordam, a sugestão de tipo de falha. Se aparecer "IA indisponível neste servidor", o CLIP não foi baixado (ou está em outra pasta); o resto do sistema continua funcionando normalmente.
+- A IA cobre **dois tipos de falha** (Bobinagem/Estator e Rolamento); os demais são decididos pelo analista.
+- Os rótulos de treino vieram de **regras de palavras-chave**, sem conferência manual por especialista, e os limiares de fusão são **provisórios**.
+- O sistema roda **localmente**, sem HTTPS e sem implantação em nuvem.
+- O frontend não tem testes automatizados.
+- Detalhes em [`docs/inteligencia-artificial.md`](docs/inteligencia-artificial.md).
 
-O desempenho da IA é o descrito nos documentos do projeto. A IA é **apenas um apoio**: ela sugere, e a decisão final sobre o tipo de falha e a garantia é sempre do analista.
+## 📚 Documentação
 
-## Como testar a IA com os exemplos
-
-A pasta [`exemplos_teste/`](exemplos_teste/) traz 6 casos prontos (relato fictício, etiqueta fictícia e fotos de avaria sem metadados). Para usar um caso: com a API, o frontend e o CLIP em funcionamento (seção anterior), entre como analista ou administrador, cadastre uma **nova ocorrência** com o código e a OP do `dados.txt` da pasta do caso, cole o `relato.txt`, anexe a `etiqueta.png` e as fotos `avaria_N.jpg` e clique em **Analisar com IA**. O passo a passo está em [exemplos_teste/README.md](exemplos_teste/README.md) e o resumo dos casos em [exemplos_teste/INDICE.md](exemplos_teste/INDICE.md). Um resultado diferente do esperado não é defeito: a IA é apenas um apoio, e a decisão final é do analista.
-
-## Modelos de IA
-
-O modelo de texto sem nomes de pessoas e o modelo de fotos **estão incluídos** em `backend/modelos_publicos/` (veja [Inteligência Artificial](#inteligência-artificial)); o CLIP é baixado pelo comando do README. **Sem o CLIP, a IA fica indisponível e o resto do sistema funciona normalmente** (veja abaixo).
-
-A API procura, na pasta `MODELOS_DIR` (padrão: `backend/modelos_publicos/`, incluída no projeto; `MODELOS_DIR` serve para apontar para outros modelos), os arquivos:
-
-| Arquivo | Conteúdo |
+| Documento | Conteúdo |
 |---|---|
-| `texto_tfidf.joblib` | Vetorizador TF-IDF e índice dos casos conhecidos (relato do técnico) |
-| `foto_clip.joblib` | Classificadores das fotos (regressão logística sobre vetores CLIP) |
-| `metadata.json` | Versões, contagens do treino, modelo CLIP usado e métricas de validação |
+| [`docs/arquitetura.md`](docs/arquitetura.md) | Componentes, fluxo da análise por IA e modelo de dados |
+| [`docs/inteligencia-artificial.md`](docs/inteligencia-artificial.md) | Modelos, fusão, métricas, limitações e como reproduzir a medição |
+| [`docs/decisoes-tecnicas.md`](docs/decisoes-tecnicas.md) | Decisões de projeto, privacidade e dados |
+| [`docs/testes-e-qualidade.md`](docs/testes-e-qualidade.md) | Testes automatizados, padronização e observabilidade |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Como contribuir |
 
-Se os modelos estiverem em outra pasta, aponte para ela no `backend/.env`, por exemplo:
 
-```ini
-MODELOS_DIR=D:\pasta\dos\modelos
-HF_HOME_IA=D:\pasta\do\cache_do_clip
-```
+## 🗂 Estrutura do repositório
 
-O modelo de imagem **CLIP** (`openai/clip-vit-base-patch32`) é lido do cache do Hugging Face na pasta `HF_HOME_IA` (padrão: `backend/modelos/hf_cache/`). A API roda **offline**: nunca baixa nada e nenhuma foto ou relato sai da máquina. O cache precisa ser preenchido **uma vez**, com internet: dentro de `backend/`, com o ambiente virtual ativado, rode (cerca de 580 MB; menos de um minuto numa conexão rápida):
-
-```bash
-# Windows (PowerShell):
-$env:HF_HOME = "modelos\hf_cache"
-# Linux/macOS:
-export HF_HOME=modelos/hf_cache
-
-python -c "from huggingface_hub import hf_hub_download as d; r='bf8895cff1da285aa497db31204d14464adcaa7c'; [d('openai/clip-vit-base-patch32', f, revision=r) for f in ('config.json', 'model.safetensors')]; d('openai/clip-vit-base-patch32', 'preprocessor_config.json')"
-```
-
-São três arquivos: os pesos (`model.safetensors`) e a configuração do modelo na revisão `bf8895cf…` (a registrada em `metadata.json`), e o `preprocessor_config.json` da revisão principal. **Não** use `huggingface-cli download openai/clip-vit-base-patch32` sem a revisão: ele baixa ~1,8 GB da revisão principal, sem o `model.safetensors` que a API exige, e a IA continua indisponível. No Windows, os avisos sobre *symlinks* e *hf_xet* podem ser ignorados. Se o `HF_HOME` usado no download não for o padrão, ponha a mesma pasta em `HF_HOME_IA`.
-
-Os modelos são gerados por `backend/ml/treinar_modelos_v2.py`, que depende dos dados de `dados/` (fora do repositório).
-
-**Se os modelos não existirem**, o sistema funciona normalmente sem a IA: ao pedir a análise, a API responde 503 e a tela mostra "IA indisponível neste servidor. Você pode seguir manualmente." O analista escolhe o tipo de falha e emite o laudo do mesmo jeito. Com `PRECARREGAR_IA=true`, a falha de carga só é registrada no log e não derruba o servidor.
-
-A primeira análise depois de ligar o servidor carrega os modelos (dezenas de segundos). Com `PRECARREGAR_IA=true` essa carga acontece em segundo plano logo na inicialização.
-
----
-
-## Testes
-
-Os testes **nunca usam o banco de desenvolvimento**: rodam num banco separado, `diagnostico_motores_teste`, indicado pela variável `DATABASE_URL_TESTE` do `backend/.env` (modelo em `backend/.env.example`). O pytest se recusa a rodar se ela não existir, se apontar para o mesmo banco de `DATABASE_URL` ou se o nome do banco não terminar em `_teste`.
-
-Crie o banco vazio uma única vez (o comando pede a senha do PostgreSQL); as tabelas são criadas sozinhas pelas migrações (`alembic upgrade head`) quando o pytest começa:
-
-```bash
-psql -U postgres -h localhost -c "CREATE DATABASE diagnostico_motores_teste;"
-```
-
-Depois, dentro de `backend/`, com o ambiente virtual ativado: `python -m pytest`. Cada teste ainda roda numa transação que é desfeita no final, os arquivos enviados vão para uma pasta temporária e os modelos de IA não são carregados (a inferência é simulada).
-
----
-
-## Estrutura de pastas
-
-```
-diagnostico-falhas-motores-inducao/
+```text
+.
 ├── backend/
-│   ├── main.py              # rotas da API (FastAPI)
-│   ├── models.py            # tabelas (SQLAlchemy)
-│   ├── schemas.py           # validação de entrada e saída (Pydantic)
-│   ├── security.py          # login, tokens JWT, senhas e perfis
-│   ├── config.py            # configurações lidas do .env
-│   ├── database.py          # conexão com o PostgreSQL
-│   ├── laudo_pdf.py         # geração do PDF do laudo (ReportLab)
-│   ├── seed_dev.py          # tipos de falha
-│   ├── seed_demo.py         # dados fictícios de demonstração (só em banco sem ocorrências)
-│   ├── criar_admin.py       # cria o primeiro administrador
-│   ├── requirements.txt     # dependências com PyTorch para CUDA (requirements-cpu.txt: sem GPU)
-│   ├── alembic/             # migrações do banco
-│   ├── ml/                  # inferência da IA (inferencia.py) e scripts de treino e experimentos
-│   ├── modelos_publicos/    # modelos de IA incluídos: texto sem nomes de pessoas e fotos
-│   ├── modelos/             # cache do CLIP baixado pelo comando do README (fora do git)
-│   ├── tests/               # testes (pytest)
-│   └── uploads/             # fotos enviadas e PDFs dos laudos (fora do git)
+│   ├── main.py                 # rotas da API (FastAPI)
+│   ├── models.py               # tabelas do banco (SQLAlchemy)
+│   ├── schemas.py              # validação de entrada e saída (Pydantic)
+│   ├── security.py             # senha, token e perfis
+│   ├── config.py               # variáveis do .env
+│   ├── database.py             # conexão com o PostgreSQL
+│   ├── laudo_pdf.py            # geração do laudo em PDF (ReportLab)
+│   ├── ml/                     # IA: inferência em produção e scripts de treino
+│   ├── modelos_publicos/       # modelos de IA incluídos no repositório
+│   ├── alembic/versions/       # migrações do banco
+│   ├── tests/                  # testes automatizados (pytest)
+│   ├── seed_dev.py             # tipos de falha
+│   ├── seed_demo.py            # dados fictícios de demonstração
+│   ├── criar_admin.py          # cria o administrador
+│   └── .env.example            # modelo de configuração
 ├── frontend/
-│   └── src/
-│       ├── components/      # telas (ocorrências, nova ocorrência, detalhe, histórico, dashboard, usuários)
-│       └── lib/             # chamadas à API, sessão, tema e textos-base do laudo
-├── notas-projeto/           # notas e diário de desenvolvimento (Obsidian)
-├── triagem_pdfs.py, triagem_lote2.py, categorizar_rats.py   # triagem e categorização das RATs em PDF
-└── lexico_*.json            # palavras-chave usadas na triagem e na categorização
+│   ├── src/components/         # telas (React)
+│   ├── src/lib/                # chamadas à API, sessão e regras
+│   └── .env.example
+├── exemplos_teste/             # 6 casos fictícios para testar a IA
+└── README.md
 ```
 
+## 🔭 Próximos passos
+
+- Ter um **conjunto de referência conferido por um especialista** para medir a IA de verdade.
+- Mostrar um **aviso quando a similaridade com os casos parecidos for baixa**.
+- Incluir **novos tipos de falha** na IA (por exemplo, selo mecânico).
+- Adicionar **testes automatizados no frontend**.
+- Preparar **deploy em nuvem**, com integração e entrega contínuas.
+
+## 📖 Referências
+
+- Baltrušaitis, T., Ahuja, C., Morency, L.-P. **Multimodal Machine Learning: A Survey and Taxonomy.** *IEEE Transactions on Pattern Analysis and Machine Intelligence*, 41(2), 2019.
+- Radford, A. et al. **Learning Transferable Visual Models From Natural Language Supervision** (CLIP). *ICML*, 2021.
+- Pedregosa, F. et al. **Scikit-learn: Machine Learning in Python.** *Journal of Machine Learning Research*, 12, 2011.
+- FastAPI. Documentação oficial: <https://fastapi.tiangolo.com/>
+- React. Documentação oficial: <https://react.dev/>
+
 ---
 
-## O que não está no repositório (e por quê)
+<div align="center">
 
-| O quê | Por quê |
-|---|---|
-| `dados/` | RATs reais da empresa parceira (PDFs, relatos, fotos), datasets e relatórios dos experimentos. São dados de clientes |
-| Outros modelos de IA (`backend/modelos/`, `*.joblib`, `*.parquet`, `*.csv` de `backend/ml/`) e o cache do CLIP | São derivados das fotos e relatos reais, então têm a mesma sensibilidade dos dados. O modelo de texto sem nomes de pessoas e o de fotos estão incluídos em `backend/modelos_publicos/`; o CLIP é baixado pelo comando do README (veja [Inteligência Artificial](#inteligência-artificial)) |
-| `backend/uploads/` | Fotos e laudos enviados pelo sistema |
-| `.env` | Senha do banco e chave de assinatura dos tokens |
+Desenvolvido por **Rafael Gadotti** · Engenharia de Software · Católica SC, com a **FAMAC** como estudo de caso
 
-Sem esses itens, o sistema roda completo (use o `seed_demo.py` para ter dados fictícios na tela); a análise de IA usa os modelos públicos incluídos em `backend/modelos_publicos/` e depende do download do CLIP descrito acima, e os scripts de treino e experimento não têm o que processar.
-
----
-
-## Limitações conhecidas do MVP
-
-- **A IA cobre só Bobinagem/Estator e Rolamento.** Rotor, Carcaça e outros tipos são sempre escolhidos pelo analista.
-- **A validação da IA é limitada.** Os rótulos de treino vieram de regras de palavras-chave aplicadas aos laudos, não de conferência manual. A amostra de 150 RATs para rotulagem manual ainda não foi rotulada, e os limiares de sugestão (`LIMIAR_TEXTO`, `LIMIAR_FOTO`) ainda não foram calibrados com casos reais.
-- **O texto-base do laudo é provisório.** Ele saiu do levantamento dos laudos antigos e ainda precisa ser validado pela empresa.
-- **Não há implantação em produção.** O sistema roda localmente: arquivos gravados no disco local e sem HTTPS (endereço da API e CORS são configuráveis, veja [Endereços e portas](#endereços-e-portas)).
-- **A IA depende do CLIP, que é baixado à parte.** O modelo de texto sem nomes de pessoas e o de fotos estão incluídos em `backend/modelos_publicos/`; o CLIP é baixado pelo comando do README. Sem ele, a análise responde "IA indisponível" e tudo é feito manualmente.
+</div>

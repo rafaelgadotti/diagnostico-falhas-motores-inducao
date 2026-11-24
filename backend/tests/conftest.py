@@ -34,7 +34,7 @@ def _usar_somente_o_banco_de_teste() -> None:
             "a variável DATABASE_URL_TESTE não está definida.\n"
             "Os testes não rodam no banco de desenvolvimento. Crie o banco de teste e adicione ao "
             "backend/.env uma linha como a do backend/.env.example (mesma de DATABASE_URL, trocando "
-            "só o nome do banco por diagnostico_motores_teste). Veja a seção Testes do README."
+            "só o nome do banco por diagnostico_motores_teste). Veja docs/testes-e-qualidade.md."
         )
     try:
         teste, real = make_url(bruta), make_url(settings.database_url)
