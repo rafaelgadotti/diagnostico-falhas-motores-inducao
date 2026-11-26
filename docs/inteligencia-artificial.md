@@ -16,7 +16,7 @@ Como a IA funciona, o que ela mede e onde ela não deve ser usada. Visão geral 
 ### Limitações
 
 - Os rótulos de referência vieram de **regras de palavras-chave** aplicadas aos relatos e **não foram conferidos à mão por um especialista**. Os valores medem a concordância com essas regras, e **não uma taxa de acerto**.
-- O resultado de Bobinagem/Estator se apoia em **poucos exemplos negativos** (74 atendimentos), então tem mais incerteza.
+- Os resultados de Bobinagem/Estator se apoiam em **poucos exemplos negativos**, então têm mais incerteza: **74** atendimentos sem esse tipo na avaliação das fotos (AUC ≈ 0,86) e só **48** na avaliação do texto (AUC ≈ 0,69).
 - Os limiares da fusão (0,6 e 0,5) são **provisórios**.
 - A IA só conhece **dois tipos de falha**. Em casos de outros tipos, como carcaça, ela pode sugerir algo errado, e por isso a decisão é do analista.
 - O modelo foi treinado com dados de uma única empresa, e o desempenho em outros contextos **não foi avaliado**.
