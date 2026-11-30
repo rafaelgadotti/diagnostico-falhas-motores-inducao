@@ -15,7 +15,7 @@ Os casos estão **fora do treino** dos modelos. Veja o resumo de cada um em [IND
 
 ## Antes de começar
 
-Siga o [README principal](../README.md): banco criado e migrado, tipos de falha cadastrados (`python seed_dev.py`), um usuário analista ou administrador, a API e o frontend rodando e o CLIP baixado (passo a passo no [README principal](../README.md#-testando-a-ia-com-os-exemplos), seção "Testando a IA com os exemplos"; detalhes da IA em [docs/inteligencia-artificial.md](../docs/inteligencia-artificial.md)). Sem o CLIP, a análise responde "IA indisponível" e o resto do sistema funciona normalmente.
+Siga o [README principal](../README.md): banco criado e migrado, tipos de falha cadastrados (`python seed_dev.py`), um usuário analista ou administrador, a API e o frontend rodando e o CLIP baixado (passo 5 da seção ["Como rodar"](../README.md#-como-rodar) do README principal; detalhes da IA em [docs/inteligencia-artificial.md](../docs/inteligencia-artificial.md)). Sem o CLIP, a análise responde "IA indisponível" e o resto do sistema funciona normalmente.
 
 ## Passo a passo
 

@@ -14,25 +14,22 @@
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)
 ![Testes](https://img.shields.io/badge/testes-128_passando-brightgreen)
 
-[🎬 Vídeo](#-demonstração-em-vídeo) · [🚀 Como rodar](#-como-rodar) · [🧪 Testar a IA](#-testando-a-ia-com-os-exemplos) · [📚 Documentação](#-documentação) · [🔗 Todos os links](LINK_DO_LINKTREE)
+[🎬 Vídeo](#-demonstração-em-vídeo) · [🚀 Como rodar](#-como-rodar) · [🧪 Testar a IA](#-testando-a-ia-com-os-exemplos) · [📚 Documentação](#-documentação) · [🔗 Todos os links](https://linktr.ee/rafael.gadotti)
 
 </div>
 
 > Projeto de portfólio do curso de **Engenharia de Software** do **Centro Universitário Católica de Santa Catarina**, com a **FAMAC Indústria de Máquinas** como estudo de caso.
-> **Autor:** Rafael Gadotti · **Contato:** SEU_EMAIL_INSTITUCIONAL
+> **Autor:** Rafael Gadotti · **Contato:** rafael.gadotti@catolicasc.edu.br
 
 ---
 
 ## 🎬 Demonstração em vídeo
 
-> 🚧 **Vídeo em breve.** Ele mostrará o sistema em uso, do cadastro da ocorrência ao laudo em PDF, incluindo a análise por IA.
+Vídeo de cerca de 8 minutos com o sistema em uso: cadastro da ocorrência, análise por IA (com e sem sugestão), decisão do analista, laudo em PDF, histórico e relatórios. Serve de apoio para quem não conseguir rodar o sistema no próprio computador.
 
-<!-- PREENCHER QUANDO O VÍDEO ESTIVER NO YOUTUBE:
-     1. Copie o código do vídeo (o trecho depois de "v=" no endereço) e troque VIDEO_ID abaixo.
-     2. Apague a frase "Vídeo em breve" acima e este comentário.
+[![Assista à demonstração no YouTube](https://img.youtube.com/vi/yQ0mhDYlp8U/hqdefault.jpg)](https://youtu.be/yQ0mhDYlp8U)
 
-[![Assista à demonstração no YouTube](https://img.youtube.com/vi/VIDEO_ID/maxresdefault.jpg)](https://www.youtube.com/watch?v=VIDEO_ID)
--->
+▶️ **[Assistir no YouTube](https://youtu.be/yQ0mhDYlp8U)**
 
 ---
 
@@ -42,16 +39,20 @@
 2. [O problema](#-o-problema)
 3. [A solução](#-a-solução)
 4. [Funcionalidades](#-funcionalidades)
-5. [Como a IA funciona](#-como-a-ia-funciona)
-6. [Arquitetura](#-arquitetura)
-7. [Tecnologias](#-tecnologias)
-8. [Como rodar](#-como-rodar)
-9. [Testando a IA com os exemplos](#-testando-a-ia-com-os-exemplos)
-10. [Limitações conhecidas](#-limitações-conhecidas)
-11. [Documentação](#-documentação)
-12. [Estrutura do repositório](#-estrutura-do-repositório)
-13. [Próximos passos](#-próximos-passos)
-14. [Referências](#-referências)
+5. [Como o sistema funciona no dia a dia](#-como-o-sistema-funciona-no-dia-a-dia)
+6. [Como a IA funciona](#-como-a-ia-funciona)
+7. [Arquitetura](#-arquitetura)
+8. [Tecnologias](#-tecnologias)
+9. [Como rodar](#-como-rodar)
+10. [Problemas comuns na instalação](#-problemas-comuns-na-instalação)
+11. [Testando a IA com os exemplos](#-testando-a-ia-com-os-exemplos)
+12. [Testes automatizados](#-testes-automatizados)
+13. [Limitações conhecidas](#-limitações-conhecidas)
+14. [Documentação](#-documentação)
+15. [Estrutura do repositório](#-estrutura-do-repositório)
+16. [Próximos passos](#-próximos-passos)
+17. [Uso, dados e licença](#-uso-dados-e-licença)
+18. [Referências](#-referências)
 
 ---
 
@@ -91,6 +92,17 @@ flowchart LR
 | **Usuários e perfis** | **Administrador:** tudo, inclusive usuários. **Analista:** cadastra, roda a IA e decide. **Técnico:** apenas consulta |
 
 A IA cobre **dois tipos de falha: Bobinagem/Estator e Rolamento**. Os demais tipos (por exemplo, carcaça e rotor) são registrados normalmente, mas decididos pelo analista, sem sugestão da IA.
+
+## 🔄 Como o sistema funciona no dia a dia
+
+1. **Cadastro.** O analista (ou o administrador) abre **Nova ocorrência**, informa o código da motobomba (`NNNN.NNNN`) e a OP e clica em **Verificar motobomba**: o sistema avisa se ela já existe e se tem ocorrências anteriores. Depois preenche cliente, RAT (opcional) e relato, e anexa a foto da etiqueta e as fotos da avaria (JPEG, PNG ou WebP, até 10 MB cada).
+2. **Análise.** Na ocorrência, o botão **Analisar com IA** mostra a nota do relato e a das fotos para cada tipo de falha, os casos parecidos e, se as duas fontes concordarem, uma pré-seleção. A análise pode ser refeita com **Analisar novamente**.
+3. **Andamento.** A ocorrência passa por **Aberta → Em análise → Concluída**. Ela entra em análise pelo botão **Assumir análise** (ou automaticamente quando o analista roda a IA ou começa a decisão). Se faltar informação, o analista clica em **Aguardar informação** e, quando ela chegar, em **Retomar análise**.
+4. **Decisão.** O analista escolhe um ou mais tipos de falha, o parecer de garantia (**procedente** ou **improcedente**), o desfecho (devolução, reembolso, conserto interno, encaminhado ao fabricante, cortesia ou outro) e escreve a conclusão. O sistema registra se ele **concordou ou discordou** da IA.
+5. **Laudo.** Ao concluir, o sistema numera o laudo (`LD-AAAA-NNNN`). Se a garantia for **improcedente**, gera o **PDF** com os dados, o parecer e até 3 fotos. Se for **procedente**, só a decisão fica registrada, sem PDF.
+6. **Consulta.** **Histórico** busca laudos por número, código ou OP; **Motobombas** mostra as ocorrências de cada código; **Relatórios** resume status, tipos de falha, concordância com a IA e as motobombas que mais reincidem.
+
+Toda ação importante (cadastro, mudança de status, análise, laudo, exclusão) fica registrada na tabela de **auditoria**. Só o administrador pode excluir uma ocorrência, e só se ela ainda não tiver laudo.
 
 ## 🧠 Como a IA funciona
 
@@ -248,6 +260,30 @@ npm run dev
 
 Abra o endereço mostrado no terminal (por padrão, `http://localhost:5173`) e entre com o administrador criado no passo 4.
 
+## 🩺 Problemas comuns na instalação
+
+| Sintoma | Causa provável e solução |
+|---|---|
+| `npm` ou `activate` "não pode ser carregado" no PowerShell | O Windows bloqueia scripts. Rode `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` na mesma janela (vale só para ela). |
+| `psql` não é reconhecido | O PostgreSQL não está no PATH. Use o caminho completo, por exemplo `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres`, ou crie os bancos pelo pgAdmin. |
+| `alembic upgrade head` falha com erro de conexão | Confira usuário, senha e nome do banco no `DATABASE_URL` do `backend\.env` e se o serviço do PostgreSQL está ligado. |
+| A análise com IA responde "IA indisponível" | O CLIP não foi baixado (passo 5) ou foi baixado com outro `HF_HOME`. Repita o comando do passo 5 na pasta `backend`. |
+| A tela abre, mas o login demora ou falha | Use `http://127.0.0.1` em vez de `localhost` e confirme que a API está rodando (passo 6). |
+| O comando `python` não existe ou usa outra versão | Reinstale o Python 3.12 marcando **Add python.exe to PATH**. |
+
+## 🧪 Testes automatizados
+
+```powershell
+cd backend
+python -m pytest        # 128 testes, usando o banco de teste (DATABASE_URL_TESTE)
+
+cd ..\frontend
+npm run lint
+npm run build
+```
+
+Os testes **nunca tocam no banco real**: a configuração recusa rodar se `DATABASE_URL_TESTE` for igual ao banco de uso ou se o nome do banco não terminar em `_teste`. Mais detalhes em [`docs/testes-e-qualidade.md`](docs/testes-e-qualidade.md).
+
 ## 🧪 Testando a IA com os exemplos
 
 Em [`exemplos_teste/`](exemplos_teste/) há **6 casos prontos**, com relato fictício, etiqueta fictícia e fotos reais de avaria (recortadas, sem metadados e usadas com autorização da empresa parceira). Os identificadores (código, OP, RAT e cliente) são **fictícios**, e os casos ficam **fora do conjunto de treino**.
@@ -275,18 +311,29 @@ Em [`exemplos_teste/`](exemplos_teste/) há **6 casos prontos**, com relato fict
 
 ## 📌 Limitações conhecidas
 
-- A IA cobre **dois tipos de falha** (Bobinagem/Estator e Rolamento); os demais são decididos pelo analista.
-- Os rótulos de treino vieram de **regras de palavras-chave**, sem conferência manual por especialista, e os limiares de fusão são **provisórios**.
-- O sistema roda **localmente**, sem HTTPS e sem implantação em nuvem.
-- O frontend não tem testes automatizados.
-- Detalhes em [`docs/inteligencia-artificial.md`](docs/inteligencia-artificial.md).
+**Da IA**
+- Cobre **dois tipos de falha** (Bobinagem/Estator e Rolamento). Os demais (por exemplo, carcaça e rotor) são decididos pelo analista, e em casos desses tipos a IA pode sugerir algo errado (veja o caso 06 dos exemplos).
+- Os rótulos de treino vieram de **regras de palavras-chave**, sem conferência manual por especialista. As métricas medem concordância com essas regras, não uma taxa de acerto.
+- Os limiares de fusão (0,6 e 0,5) são **provisórios**, e o modelo foi treinado com dados de uma única empresa.
+- Os "casos parecidos" vêm do histórico de treino e mostram só o número da RAT e a similaridade; eles não incluem as ocorrências cadastradas no sistema.
+
+**Do sistema**
+- Roda **localmente**, sem HTTPS e sem implantação em nuvem.
+- Não há recuperação de senha: o administrador cria os usuários e pode desativá-los.
+- As listas são paginadas no navegador (10 itens por página); ao abrir um item e voltar, a lista retorna para a primeira página.
+- O frontend não tem testes automatizados (é conferido por lint e build).
+
+**Dos scripts de pesquisa**
+- Os scripts de preparação, treino e validação (em `backend/ml/` e na raiz) dependem de dados reais que **não estão no repositório** e de caminhos do computador do autor (`D:/diagnostico-motores-dados`). Eles documentam como os modelos foram construídos, mas não rodam sem esses dados. O sistema em si usa apenas `backend/ml/inferencia.py` e `backend/ml/pre_texto.py`.
+
+Detalhes em [`docs/inteligencia-artificial.md`](docs/inteligencia-artificial.md).
 
 ## 📚 Documentação
 
 | Documento | Conteúdo |
 |---|---|
 | [`docs/arquitetura.md`](docs/arquitetura.md) | Componentes, fluxo da análise por IA e modelo de dados |
-| [`docs/inteligencia-artificial.md`](docs/inteligencia-artificial.md) | Modelos, fusão, métricas, limitações e como reproduzir a medição |
+| [`docs/inteligencia-artificial.md`](docs/inteligencia-artificial.md) | Resultados (AUC) e limitações dos modelos |
 | [`docs/decisoes-tecnicas.md`](docs/decisoes-tecnicas.md) | Decisões de projeto, privacidade e dados |
 | [`docs/testes-e-qualidade.md`](docs/testes-e-qualidade.md) | Testes automatizados, padronização e observabilidade |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Como contribuir |
@@ -304,7 +351,7 @@ Em [`exemplos_teste/`](exemplos_teste/) há **6 casos prontos**, com relato fict
 │   ├── config.py               # variáveis do .env
 │   ├── database.py             # conexão com o PostgreSQL
 │   ├── laudo_pdf.py            # geração do laudo em PDF (ReportLab)
-│   ├── ml/                     # IA: inferência em produção e scripts de treino
+│   ├── ml/                     # IA: inferencia.py e pre_texto.py (usados pelo sistema) e scripts de pesquisa (offline)
 │   ├── modelos_publicos/       # modelos de IA incluídos no repositório
 │   ├── alembic/versions/       # migrações do banco
 │   ├── tests/                  # testes automatizados (pytest)
@@ -316,7 +363,13 @@ Em [`exemplos_teste/`](exemplos_teste/) há **6 casos prontos**, com relato fict
 │   ├── src/components/         # telas (React)
 │   ├── src/lib/                # chamadas à API, sessão e regras
 │   └── .env.example
+├── docs/                       # arquitetura, IA, decisões técnicas e testes
 ├── exemplos_teste/             # 6 casos fictícios para testar a IA
+├── triagem_pdfs.py             # pesquisa: triagem dos relatórios (RATs) usados no treino
+├── triagem_lote2.py            # pesquisa: triagem do segundo lote de RATs
+├── categorizar_rats.py         # pesquisa: rótulos por palavras-chave
+├── lexico_*.json               # pesquisa: palavras-chave usadas nos rótulos
+├── CONTRIBUTING.md             # como contribuir
 └── README.md
 ```
 
@@ -327,6 +380,10 @@ Em [`exemplos_teste/`](exemplos_teste/) há **6 casos prontos**, com relato fict
 - Incluir **novos tipos de falha** na IA (por exemplo, selo mecânico).
 - Adicionar **testes automatizados no frontend**.
 - Preparar **deploy em nuvem**, com integração e entrega contínuas.
+
+## 📄 Uso, dados e licença
+
+Projeto acadêmico, sem licença de código aberto definida. As fotos de avaria dos exemplos e os modelos públicos foram derivados de dados da empresa parceira e são usados **com autorização**. Os modelos públicos não guardam relatos nem nomes de pessoas (o de texto guarda números de RAT e contagem de palavras). Dados de clientes, relatos originais, o banco real e os arquivos `.env` **não** fazem parte do repositório.
 
 ## 📖 Referências
 
